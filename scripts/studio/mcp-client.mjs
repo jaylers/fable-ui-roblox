@@ -1,6 +1,8 @@
 // Runs Luau files in the open Roblox Studio place through Studio's MCP proxy (StudioMCP).
 //
 //   node scripts/studio/mcp-client.mjs <file.luau> [<file.luau> ...]
+//   node scripts/studio/mcp-client.mjs --tool <toolName> '<json arguments>'   (any Studio MCP tool;
+//       studio_id is filled in for you; "datamodel_type" defaults to Edit for execute_luau)
 //
 // Each file is executed with `execute_luau` in the Edit datamodel of the first connected Studio,
 // in order, on one connection; the value it returns is printed. Needs Studio running with a place
@@ -11,9 +13,11 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const BIN = process.env.STUDIO_MCP || "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP";
-const files = process.argv.slice(2);
-if (files.length === 0) {
-	console.error("usage: node mcp-client.mjs <file.luau> [...]");
+const argv = process.argv.slice(2);
+const toolMode = argv[0] === "--tool";
+const files = toolMode ? [] : argv;
+if (argv.length === 0 || (toolMode && argv.length < 2)) {
+	console.error("usage: node mcp-client.mjs <file.luau> [...]  |  --tool <name> '<json>'");
 	process.exit(64);
 }
 
@@ -96,6 +100,12 @@ if (!ready) {
 }
 
 let failed = false;
+if (toolMode) {
+	const args = { studio_id: studioId, ...(argv[2] ? JSON.parse(argv[2]) : {}) };
+	const response = await callTool(argv[1], args);
+	console.log(textOf(response));
+	finish(response.result?.isError ? 1 : 0);
+}
 for (const file of files) {
 	const code = readFileSync(file, "utf8");
 	const response = await callTool("execute_luau", { studio_id: studioId, datamodel_type: "Edit", code });
