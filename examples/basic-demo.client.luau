@@ -147,6 +147,13 @@ end
 -- take the second parameter, `inner`: a scope that belongs to this run of the Computed.
 -- When the Computed runs again, Fable destroys what the previous run made in `inner`,
 -- so nothing leaks. Returning nil means "nothing to show".
+--
+-- `hasDetails` says whether the panel exists; the window uses it to hide the empty slot so
+-- the window shrinks instead of keeping room for a panel that is not there.
+local hasDetails = scope:Computed(function(use)
+	return use(count) >= 5
+end)
+
 local details = scope:Computed(function(use, inner): Instance?
 	local n = use(count)
 	if n < 5 then
@@ -154,7 +161,7 @@ local details = scope:Computed(function(use, inner): Instance?
 	end
 
 	return inner:New "TextLabel" {
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.new(1, 0, 0, 44),
 		BackgroundColor3 = COLORS.card,
 		Font = Enum.Font.GothamMedium,
 		Text = `Nice, you counted up to {n}!`,
@@ -174,7 +181,10 @@ local window = scope:New "Frame" {
 	Name = "Window",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.45),
-	Size = UDim2.fromOffset(440, 340),
+	-- Fixed width, and the height follows the content (AutomaticSize), so the window grows
+	-- and shrinks as the details panel comes and goes. Its UIPadding is included.
+	Size = UDim2.fromOffset(440, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundColor3 = COLORS.panel,
 	Visible = windowOpen, -- bound to the Value: change it and the window shows or hides
 
@@ -258,11 +268,14 @@ local window = scope:New "Frame" {
 		},
 
 		-- The Computed from section 5 is the *only* child here, so it can be given directly.
+		-- Hidden (and so skipped by the layout) while there is nothing in it.
 		scope:New "Frame" {
 			Name = "Details",
 			LayoutOrder = 5,
-			Size = UDim2.new(1, 0, 0, 44),
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
+			Visible = hasDetails,
 			[Fable.Children] = details,
 		},
 	},
