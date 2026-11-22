@@ -9,6 +9,8 @@
 	end)
 	```
 
+	* `Available` (Vector2, the area a default ResponsiveGui gets) and `Scale` (the scale such a ResponsiveGui
+	  has: `min(fit, 1.5)` on the 1920x1080 canvas, 1080x1920 when taller than wide) are states too.
 	* `Size` (Vector2, the camera's ViewportSize), `Device`, `Orientation` ("Landscape" | "Portrait") and
 	  `SafeInsets` (`{ Top, Left, Bottom, Right }` in pixels, from the full screen to what
 	  `ScreenInsets.CoreUISafeInsets` leaves: device cutouts and Roblox's top bar) are state objects.
@@ -32,6 +34,7 @@
 	the limit does not flap: leaving Phone needs 520, going back needs less than 480.
 ]=]
 
+local Scale = require(script.Parent.Scale)
 local Scheduler = require(script.Parent.Parent.Core.Scheduler)
 local Types = require(script.Parent.Parent.Types)
 local Value = require(script.Parent.Parent.Core.Value)
@@ -43,6 +46,8 @@ export type Insets = Types.Insets
 -- What the screen looks like at one moment. Tests (and the demo's preview) can supply their own.
 export type Source = {
 	size: Vector2,
+	-- The area a default ResponsiveGui gets (what is left after the insets). Default: `size`.
+	available: Vector2,
 	touch: boolean,
 	keyboard: boolean,
 	mouse: boolean,
@@ -61,6 +66,7 @@ local DEVICES: { [string]: boolean } =
 local function defaultSource(): Source
 	return {
 		size = Vector2.new(1920, 1080),
+		available = Vector2.new(1920, 1080),
 		touch = false,
 		keyboard = true,
 		mouse = true,
@@ -77,9 +83,17 @@ local thresholds: Thresholds = table.clone(DEFAULT_THRESHOLDS)
 local override: Device? = nil
 local manual: Source? = nil
 
-local state: { size: any, device: any, orientation: any, insets: any }? = nil
+local state: { size: any, device: any, orientation: any, insets: any, available: any, scale: any }? =
+	nil
 local connectionCount = 0
 local probes: { none: any, core: any }? = nil
+
+-- The scale a ResponsiveGui with the default settings has in an area of this size.
+local function defaultScale(available: Vector2): number
+	local reference =
+		Scale.reference(available, Scale.DEFAULT_REFERENCE, Scale.DEFAULT_REFERENCE_PORTRAIT)
+	return Scale.compute(available, reference, Scale.DEFAULT_MAX)
+end
 
 --------------------------------------------------------------------------------
 -- Classification (pure)
@@ -220,6 +234,16 @@ local function readEngine(): Source
 		source.tenFoot = ok and tenFoot == true
 	end
 	source.insets = readInsets()
+	source.available = source.size
+	local pair = probes
+	if pair ~= nil then
+		local ok, size = pcall(function()
+			return pair.core.AbsoluteSize
+		end)
+		if ok and typeof(size) == "Vector2" and size.X > 0 and size.Y > 0 then
+			source.available = size
+		end
+	end
 	return source
 end
 
@@ -254,6 +278,13 @@ local function recompute()
 	end
 	if not sameInsets(current.insets._value, source.insets) then
 		current.insets:set(table.clone(source.insets))
+	end
+	if current.available._value ~= source.available then
+		current.available:set(source.available)
+	end
+	local scale = defaultScale(source.available)
+	if current.scale._value ~= scale then
+		current.scale:set(scale)
 	end
 end
 
@@ -367,12 +398,16 @@ local function ensure()
 		device = Value.new(scratch, Screen._classify(source, nil, override)),
 		orientation = Value.new(scratch, orientationOf(source.size)),
 		insets = Value.new(scratch, table.clone(source.insets)),
+		available = Value.new(scratch, source.available),
+		scale = Value.new(scratch, defaultScale(source.available)),
 	}
 	state = created
 	rawset(api, "Size", created.size)
 	rawset(api, "Device", created.device)
 	rawset(api, "Orientation", created.orientation)
 	rawset(api, "SafeInsets", created.insets)
+	rawset(api, "Available", created.available)
+	rawset(api, "Scale", created.scale)
 	if manual == nil then
 		connectEngine()
 		-- The probes (if any) were created just now and have no size yet. Queue an update rather than
@@ -438,6 +473,9 @@ function api._setSource(source: any, quiet: boolean?)
 		for key, value in source do
 			(merged :: any)[key] = value
 		end
+		if source.available == nil then
+			merged.available = merged.size
+		end
 		manual = merged
 	end
 	ensure()
@@ -481,7 +519,14 @@ end
 -- Internal (for tests): the pure device rules.
 api._classify = Screen._classify
 
-local lazy = { Size = true, Device = true, Orientation = true, SafeInsets = true }
+local lazy = {
+	Size = true,
+	Device = true,
+	Orientation = true,
+	SafeInsets = true,
+	Available = true,
+	Scale = true,
+}
 setmetatable(api, {
 	__index = function(_, key: any)
 		if lazy[key] then

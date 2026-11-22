@@ -154,6 +154,52 @@ describe("scope:ResponsiveGui in the real engine", function()
 		scope:destroy()
 	end)
 
+	it(
+		"gives a Px size its real pixels: a Frame of Px(300x200) measures 300x200 on screen",
+		function()
+			if player == nil then
+				return
+			end
+			local scope = Fable.scoped()
+			local frame: any = scope:New "Frame" { Size = scope:Px(UDim2.fromOffset(300, 200)) }
+			scope:ResponsiveGui({ [Fable.Children] = { frame } })
+			task.wait()
+			close(frame.AbsoluteSize.X, 300, 1.5)
+			close(frame.AbsoluteSize.Y, 200, 1.5)
+			-- Screen.Scale is the scale the gui really has.
+			local gui: any = frame:FindFirstAncestorOfClass("ScreenGui")
+			close(Screen.Scale:get(), gui.Root:FindFirstChildOfClass("UIScale").Scale, 0.0005)
+			scope:destroy()
+		end
+	)
+
+	it("keeps a Px window inside the screen with Fit, on a phone", function()
+		if player == nil or simulator() == nil then
+			return
+		end
+		setDevice("iPhone 17 Pro")
+		expect(waitUntil(function()
+			return Screen.Device:get() == "Phone"
+		end, 5)).toBe(true)
+		task.wait(0.3)
+		local scope = Fable.scoped()
+		local window: any = scope:New "Frame" { Size = scope:Px(UDim2.fromOffset(900, 640)) }
+		local gui: any = scope:ResponsiveGui({ [Fable.Children] = { window } })
+		task.wait(0.3)
+		local available = gui.AbsoluteSize
+		expect(window.AbsoluteSize.X <= available.X and window.AbsoluteSize.Y <= available.Y).toBe(
+			true
+		)
+		close(window.AbsoluteSize.X / window.AbsoluteSize.Y, 900 / 640, 0.03)
+		-- Without Fit the same size would overflow.
+		local free: any =
+			scope:New "Frame" { Size = scope:Px(UDim2.fromOffset(900, 640), { Fit = false }) }
+		scope:ResponsiveGui({ [Fable.Children] = { free } })
+		task.wait(0.3)
+		expect(free.AbsoluteSize.Y > available.Y).toBe(true)
+		scope:destroy()
+	end)
+
 	it("rescales when the device changes (the engine's AbsoluteSize signal)", function()
 		if player == nil or simulator() == nil then
 			return

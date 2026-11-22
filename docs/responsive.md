@@ -1,18 +1,19 @@
-# Fable responsive: Screen, ResponsiveGui, Breakpoint
+# Fable responsive: Screen, ResponsiveGui, Breakpoint, Px
 
 ```lua
 local Fable = require(ReplicatedStorage.Fable)
 local scope = Fable.scoped()
 
--- Sizes that depend on the device: a state that follows Fable.Screen.Device.
-local windowSize = scope:Breakpoint {
-	Phone = UDim2.fromOffset(1800, 1000),
-	Tablet = UDim2.fromOffset(1560, 900),
+-- Real pixels on the screen, on every device: 14 is 14 pixels on a desktop and on a phone.
+local textSize = scope:Px(14)
+-- The layout depends on the device (a state that follows Fable.Screen.Device)...
+local windowSize = scope:Px(scope:Breakpoint {
+	Phone = UDim2.fromOffset(700, 300),
+	Tablet = UDim2.fromOffset(760, 520),
 	Desktop = UDim2.fromOffset(900, 640),   -- a device you leave out uses the nearest one
-}
-local textSize = scope:Breakpoint { Phone = 52, Tablet = 28, Desktop = 20 }
+})                                          -- ...and Px keeps it inside the screen
 
--- Design in 1920x1080 pixels; ResponsiveGui scales it to fit the screen, never overflowing.
+-- Design in 1920x1080; ResponsiveGui scales it to fit the screen, never overflowing.
 scope:ResponsiveGui {
 	Name = "Inventory",
 	[Fable.Children] = {
@@ -68,6 +69,37 @@ A Computed over `Fable.Screen.Device`; values can be any type, and you list at l
 leave out uses the nearest listed one, going along Phone, Tablet, Desktop, Console; when two are equally
 near, the smaller device wins. The fallbacks are worked out once, so a change of device is one table read.
 
+## `scope:Px(value, options?)`: real pixels
+
+`ResponsiveGui` scales the whole canvas, so on a phone (scale about 0.3) a `TextSize` of 14 is 4 real
+pixels. `scope:Px(14)` is a state with `14 / scale` (rounded up), so after the scale it is 14 real pixels
+again. Use it for what must be a real size: readable text, finger-sized buttons, gaps, a window.
+
+| `value` | Result |
+|---|---|
+| number | `ceil(n / scale)` |
+| `Vector2` | each side divided by the scale, rounded up |
+| `UDim2` | its **Offsets** divided by the scale, rounded up; its Scales stay as they are |
+| `UDim` | the same, for its Offset |
+| a state of one of those | a state that follows it (a Value, a Computed, a `Breakpoint`, another `Px`) |
+
+* **Rounded up**, so a minimum holds: `Px(44)` is never below 44 real pixels (at most one reference pixel more).
+* **Fit** (on by default for a `UDim2` or `Vector2`, which have two sides): a size in real pixels is not
+  scaled by the gui, so it could be bigger than the screen. It is shrunk, keeping its aspect ratio, until it
+  fills at most 95% of `Fable.Screen.Available`, and then rounded down so it cannot overflow. `{ Fit = false }`
+  turns it off, `{ Fit = 0.8 }` uses another fraction. Numbers and UDims are never shrunk.
+* `{ Scale = state }` and `{ Available = state }` replace `Fable.Screen.Scale` and `Fable.Screen.Available`.
+  For a `ResponsiveGui` with its own `ReferenceSize` or `MaxScale`, give it `ScaleRef = scope:Value(1)` and
+  pass that Value as `Scale`.
+* `TextSize` is limited to 100 by the engine: a larger value (a small `Px` text on a tiny screen) is clamped to
+  100, with a warning once.
+* Nothing runs per frame: the value changes when the scale or the device does.
+* In debug mode a `ResponsiveGui` warns when a direct child of its Root reaches past the available area
+  (a `Fit = false` size, or fixed sizes that do not fit).
+* The unit is the pixel of the viewport (Roblox points), not the physical pixel of the device.
+* `scope:Breakpoint` reads a value that is a state, so `scope:Breakpoint { Phone = scope:Px(52), ... }` and
+  `scope:Px(scope:Breakpoint { Phone = 52, ... })` both work and give the same result.
+
 ## `Fable.Screen`
 
 | State | Meaning |
@@ -75,6 +107,8 @@ near, the smaller device wins. The fallbacks are worked out once, so a change of
 | `Fable.Screen.Size` | `Vector2`, the camera's `ViewportSize` |
 | `Fable.Screen.Device` | `"Phone"`, `"Tablet"`, `"Desktop"` or `"Console"` |
 | `Fable.Screen.Orientation` | `"Landscape"` or `"Portrait"` (taller than wide) |
+| `Fable.Screen.Available` | `Vector2`, the area a `ResponsiveGui` with default settings gets (what is left after the insets) |
+| `Fable.Screen.Scale` | `number`, the scale of a `ResponsiveGui` with default settings (`min(fit, 1.5)` on the 1920x1080 canvas, 1080x1920 when taller than wide) |
 | `Fable.Screen.SafeInsets` | `{ Top, Left, Bottom, Right }` in pixels, from the full screen to what `CoreUISafeInsets` leaves (the notch, the home indicator and the top bar). For a full-screen background with `ScreenInsets = None`. |
 
 They are state objects: `use(Fable.Screen.Device)` inside a Computed, or `scope:Observer(Fable.Screen.Device)`.
@@ -104,26 +138,27 @@ with a keyboard and mouse attached counts as Desktop while they are attached.
 `scripts/studio/device-matrix.luau` checks each device. Pass criteria: nothing overflows the available area,
 which `CoreUISafeInsets` keeps clear of the notch and the top bar; the window is not stretched or squeezed;
 every visible text is at least 12 real pixels and no text is cut off; every visible button is at least 44.
+The demo is written with `scope:Px` and `scope:Breakpoint` (Milestone 6.6).
 
-| Device | Viewport | Device | Scale | Safe T/L/B/R | Smallest text | Smallest button | Result |
-|---|---|---|---|---|---|---|---|
-| Desktop 1920x1080 | 1919x1079 | Desktop | 0.945 | 58/0/0/0 | 18.9 | 68.1 | PASS |
-| Laptop 1366x768 | 1365x768 | Desktop | 0.657 | 58/0/0/0 | 13.1 | 47.3 | PASS |
-| iPad 6th gen 1024x768 | 1023x768 | Tablet | 0.533 | 58/0/0/0 | 14.9 | 48.0 | PASS |
-| iPad Pro M5 13in | 1375x1032 | Tablet | 0.716 | 58/0/0/0 | 20.1 | 64.5 | PASS |
-| iPhone 17 Pro | 750x381 | Phone | 0.299 | 78/62/0/62 | 15.6 | 57.4 | PASS |
-| iPhone 13 | 749x388 | Phone | 0.306 | 58/47/0/47 | 15.9 | 58.7 | PASS |
-| Galaxy S25 Ultra | 685x338 | Phone | 0.259 | 58/47/21/47 | 13.5 | 49.8 | PASS |
-| Galaxy A06 | 705x338 | Phone | 0.259 | 58/47/21/47 | 13.5 | 49.8 | PASS |
-| Xbox One | 1919x1079 | Console | 0.945 | 58/0/0/0 | 18.9 | 68.1 | PASS |
+| Device | Viewport | Device | Scale | Safe T/L/B/R | Window (real px) | Smallest text | Smallest button | Result |
+|---|---|---|---|---|---|---|---|---|
+| Desktop 1920x1080 | 1919x1079 | Desktop | 0.945 | 58/0/0/0 | 900x640 | 14.2 | 48.2 | PASS |
+| Laptop 1366x768 | 1365x768 | Desktop | 0.657 | 58/0/0/0 | 900x640 | 14.5 | 48.6 | PASS |
+| iPad 6th gen 1024x768 | 1023x768 | Tablet | 0.533 | 58/0/0/0 | 760x520 | 14.4 | 48.5 | PASS |
+| iPad Pro M5 13in | 1375x1032 | Tablet | 0.716 | 58/0/0/0 | 760x520 | 14.3 | 48.7 | PASS |
+| iPhone 17 Pro | 750x381 | Phone | 0.299 | 78/62/0/62 | 700x300 | 14.1 | 48.2 | PASS |
+| iPhone 13 | 749x388 | Phone | 0.306 | 58/47/0/47 | 700x300 | 14.1 | 48.3 | PASS |
+| Galaxy S25 Ultra | 685x338 | Phone | 0.259 | 58/47/21/47 | 620x266 (fitted) | 14.0 | 48.2 | PASS |
+| Galaxy A06 | 705x338 | Phone | 0.259 | 58/47/21/47 | 620x266 (fitted) | 14.0 | 48.2 | PASS |
+| Xbox One | 1919x1079 | Console | 0.945 | 58/0/0/0 | 900x640 | 14.2 | 48.2 | PASS |
 
-Screenshots: `docs/screenshots/responsive-*.jpg`.
+The window really measures the size that was asked for (900x640 on both desktops, whatever the scale); on
+the two smallest phones `Fit` shrinks the 700x300 window to 620x266 so that it stays inside. Screenshots:
+`docs/screenshots/responsive-*.jpg`.
 
-**What the matrix taught (design notes):** the scale depends on the screen, not only on the device kind. The
-demo's first sizes passed on a 1080p desktop and failed on a 1366x768 laptop (0.657) and on the smallest
-phones (0.26), because the layout of one device kind has to be sized for the smallest scale that device kind
-can have. The final numbers are chosen for that, so they are bigger than needed on big screens. Writing the
-sizes in real pixels (a "44 real pixels" unit) would be easier; that is a possible addition, not in this milestone.
+**History:** before `Px`, the same demo needed hand-made compensation (a phone window of `1800x1000`, a text
+of `52`, a button of `192`, chosen for the smallest scale of each device kind, and it still failed on a
+1366x768 laptop until the numbers were enlarged). With `Px`, text is 14 and buttons 48 everywhere.
 
 ---
 

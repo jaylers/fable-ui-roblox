@@ -7,15 +7,19 @@
 
 	How it works
 	------------
-	* `scope:ResponsiveGui` scales a 1920x1080 canvas to the screen. It never overflows: on a phone the
-	  whole canvas is scaled down to about 0.3, so things get *small* unless you make them bigger
-	  for that device.
-	* `scope:Breakpoint { Phone = ..., Tablet = ..., Desktop = ... }` is how you make them bigger:
-	  it is a state that follows `Fable.Screen.Device`, and every number below that differs per
-	  device comes from one. The sizes are chosen so that, after scaling, text is at least 12 real
-	  pixels and buttons at least 44 (that is the rule the framework warns about in debug mode).
-	* Desktop and tablet dock the details panel on the right of the grid. On a phone there is no room,
-	  so the details open as a drawer over the grid instead.
+	* `scope:ResponsiveGui` scales a 1920x1080 canvas to the screen without ever overflowing it. On a phone
+	  that means the canvas is shown at about 0.3, so anything written in plain pixels would be tiny there.
+	* `scope:Px(...)` fixes that: `scope:Px(14)` is 14 *real* pixels on the screen, on every device (it is
+	  14 divided by the current scale, rounded up). Text that must be readable and buttons that must be
+	  finger-sized are written that way, and the rest of the numbers here are real pixels too.
+	* `scope:Breakpoint { Phone = ..., Tablet = ..., Desktop = ... }` is a state that follows
+	  `Fable.Screen.Device`. It is for the layout: how big the window is, how big the grid cells are, and
+	  whether the details panel is docked or a drawer. `Px` and `Breakpoint` combine in either order:
+	  `scope:Px(scope:Breakpoint { ... })` or `scope:Breakpoint { Phone = scope:Px(...) }`.
+	* The window size uses `Px` with its default `Fit`: it is shrunk, keeping its proportions, until it fits
+	  in 95% of the screen, so a 900x640 window still never overflows a phone.
+	* Desktop and tablet dock the details panel on the right of the grid. On a phone there is no room, so
+	  the details open as a drawer over the grid instead.
 
 	How to run it
 	-------------
@@ -57,28 +61,25 @@ local RARITY_NAMES = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 local FONT = Enum.Font.GothamMedium
 
 --------------------------------------------------------------------------------
--- Everything that differs per device, in reference pixels (the 1920x1080 canvas).
--- The numbers are big on purpose on small screens: a phone shows the canvas at about 0.3, so 192 reference
--- pixels are about 50 real ones (a finger-sized button) and 52 are about 14 (readable text).
+-- Sizes, in real pixels on the screen (scope:Px), and the layout choices per device (Breakpoint)
 --------------------------------------------------------------------------------
-local windowSize = scope:Breakpoint {
-	Phone = UDim2.fromOffset(1800, 1000),
-	Tablet = UDim2.fromOffset(1560, 900),
+-- The window: a real-pixel size per device, shrunk to fit the screen if it has to be (Px's Fit).
+local windowSize = scope:Px(scope:Breakpoint {
+	Phone = UDim2.fromOffset(700, 300),
+	Tablet = UDim2.fromOffset(760, 520),
 	Desktop = UDim2.fromOffset(900, 640),
-}
--- The scale depends on the screen, not only on the device: a 1080p desktop shows the canvas at 0.945
--- (the top bar takes 58 px), a 1366x768 laptop at 0.657, a tablet at 0.53 to 0.72, a phone at 0.26 to
--- 0.31 (less when the top bar is taller). The numbers below are chosen for the smallest scale of each device in the test matrix, so text
--- stays at least 12 real pixels and buttons at least 44 (it is bigger than needed on big screens).
-local headerHeight = scope:Breakpoint { Phone = 210, Tablet = 120, Desktop = 94 }
-local titleSize = scope:Breakpoint { Phone = 68, Tablet = 40, Desktop = 30 }
-local bodySize = scope:Breakpoint { Phone = 52, Tablet = 28, Desktop = 20 }
-local buttonWidth = scope:Breakpoint { Phone = 440, Tablet = 240, Desktop = 150 }
-local buttonHeight = scope:Breakpoint { Phone = 192, Tablet = 90, Desktop = 72 }
-local cellSize = scope:Breakpoint { Phone = 192, Tablet = 110, Desktop = 90 }
-local gap = scope:Breakpoint { Phone = 14, Tablet = 10, Desktop = 8 }
-local margin = scope:Breakpoint { Phone = 30, Tablet = 24, Desktop = 16 }
-local detailWidth = scope:Breakpoint { Phone = 760, Tablet = 520, Desktop = 280 }
+})
+-- Readable text and finger-sized buttons are the same on every device.
+local titleSize = scope:Px(20)
+local bodySize = scope:Px(14)
+local headerHeight = scope:Px(56)
+local buttonHeight = scope:Px(48)
+local gap = scope:Px(8)
+-- What changes with the device is the layout.
+local buttonWidth = scope:Px(scope:Breakpoint { Phone = 84, Tablet = 110, Desktop = 120 })
+local cellSize = scope:Px(scope:Breakpoint { Phone = 56, Tablet = 64, Desktop = 72 })
+local margin = scope:Px(scope:Breakpoint { Phone = 10, Tablet = 14, Desktop = 16 })
+local detailWidth = scope:Px(scope:Breakpoint { Phone = 240, Tablet = 300, Desktop = 280 })
 -- On a phone the details are a drawer over the grid; elsewhere they are docked beside it.
 local docked = scope:Breakpoint { Phone = false, Tablet = true, Desktop = true }
 

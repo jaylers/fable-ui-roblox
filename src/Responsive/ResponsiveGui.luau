@@ -21,6 +21,7 @@
 	  * `ReferenceSizePortrait`  Vector2 (or a state), default 1080x1920, used when the screen is taller than wide
 	  * `MaxScale`               number (or a state), default 1.5
 	  * `MinScale`              number, default 0.5: only a level for a debug warning, see below
+	  * `ScaleRef`               a Value the gui keeps equal to its scale (for `scope:Px(x, { Scale = ref })`)
 	  * `ScreenInsets`           default `Enum.ScreenInsets.CoreUISafeInsets` (avoids the notch and the top bar)
 	  * `Parent`                 default: the LocalPlayer's PlayerGui; an error where there is no LocalPlayer
 
@@ -33,12 +34,14 @@
 	touch devices, when a button is smaller than 44 real pixels.
 ]=]
 
+local Binding = require(script.Parent.Parent.Instances.Binding)
 local Children = require(script.Parent.Parent.Instances.Children)
 local Debug = require(script.Parent.Parent.Core.Debug)
 local Dependency = require(script.Parent.Parent.Core.Dependency)
 local Hydrate = require(script.Parent.Parent.Instances.Hydrate)
 local Observer = require(script.Parent.Parent.Core.Observer)
 local Scale = require(script.Parent.Scale)
+local Scheduler = require(script.Parent.Parent.Core.Scheduler)
 local Screen = require(script.Parent.Screen)
 
 local ResponsiveGui = {}
@@ -46,8 +49,8 @@ local ResponsiveGui = {}
 local MIN_TEXT_PIXELS = 12
 local MIN_BUTTON_PIXELS = 44
 
-local DEFAULT_REFERENCE = Vector2.new(1920, 1080)
-local DEFAULT_REFERENCE_PORTRAIT = Vector2.new(1080, 1920)
+local DEFAULT_REFERENCE = Scale.DEFAULT_REFERENCE
+local DEFAULT_REFERENCE_PORTRAIT = Scale.DEFAULT_REFERENCE_PORTRAIT
 
 -- Fields of the property table that are not ScreenGui properties.
 local OWN_FIELDS: { [string]: boolean } = {
@@ -55,6 +58,7 @@ local OWN_FIELDS: { [string]: boolean } = {
 	ReferenceSizePortrait = true,
 	MinScale = true,
 	MaxScale = true,
+	ScaleRef = true,
 }
 
 local function defaultParent(): Instance
@@ -112,7 +116,7 @@ local function measure(gui: Instance): Vector2
 	if ok and typeof(size) == "Vector2" and size.X > 0 and size.Y > 0 then
 		return size
 	end
-	return Dependency.peek(Screen.Size)
+	return Dependency.peek(Screen.Available)
 end
 
 -- The debug-only readability check. Returns a message, or nil if everything is fine.
@@ -165,6 +169,38 @@ local function audit(gui: Instance, scale: number): string?
 		.. ". Use a Fable.Breakpoint to make these larger on small screens."
 end
 
+-- The debug-only overflow check: a direct child of the Root that reaches past the available area.
+local function overflowing(gui: Instance, root: Instance): string?
+	local ok, area = pcall(function()
+		return (gui :: any).AbsoluteSize
+	end)
+	if not ok or typeof(area) ~= "Vector2" or area.X <= 0 or area.Y <= 0 then
+		return nil
+	end
+	local origin = (gui :: any).AbsolutePosition
+	local names: { string } = {}
+	for _, child in root:GetChildren() do
+		if child:IsA("GuiObject") and (child :: any).Visible and #names < 4 then
+			local position, size =
+				(child :: any).AbsolutePosition - origin, (child :: any).AbsoluteSize
+			if
+				position.X < -1
+				or position.Y < -1
+				or position.X + size.X > area.X + 1
+				or position.Y + size.Y > area.Y + 1
+			then
+				table.insert(names, `{child.Name} ({math.floor(size.X)}x{math.floor(size.Y)} px)`)
+			end
+		end
+	end
+	if #names == 0 then
+		return nil
+	end
+	return `{table.concat(names, ", ")} extends beyond the available area ({math.floor(area.X)}x{math.floor(
+		area.Y
+	)} px). ` .. "Sizes in real pixels (scope:Px) are not scaled by the gui: keep Fit on, or size it with scale values."
+end
+
 function ResponsiveGui.new(scope: any, props: any): Instance
 	if type(props) ~= "table" then
 		error(
@@ -182,7 +218,7 @@ function ResponsiveGui.new(scope: any, props: any): Instance
 	local referencePortrait: any = if props.ReferenceSizePortrait ~= nil
 		then props.ReferenceSizePortrait
 		else DEFAULT_REFERENCE_PORTRAIT
-	local maxScale: any = if props.MaxScale ~= nil then props.MaxScale else 1.5
+	local maxScale: any = if props.MaxScale ~= nil then props.MaxScale else Scale.DEFAULT_MAX
 	local minScale: any = if props.MinScale ~= nil then props.MinScale else 0.5
 	checkVector("ReferenceSize", reference)
 	checkVector("ReferenceSizePortrait", referencePortrait)
@@ -222,6 +258,26 @@ function ResponsiveGui.new(scope: any, props: any): Instance
 		return Scale.compute(size, ref, read(maxScale))
 	end)
 
+	-- ScaleRef: a Value this gui keeps equal to its scale (for scope:Px with `Scale = ref`).
+	local scaleRef: any = props.ScaleRef
+	if scaleRef ~= nil then
+		if type(scaleRef) ~= "table" or type(scaleRef.set) ~= "function" then
+			error("[Fable] ResponsiveGui ScaleRef expects a Value, for example scope:Value(1)", 3)
+		end
+		Binding.new(scope, scale, function(binding: any, value: any)
+			binding._a:set(value)
+		end, scaleRef, nil, nil)
+		local function publish()
+			scaleRef:set(Dependency.peek(scale))
+		end
+		if Dependency.depth == 0 then
+			publish()
+		else
+			-- Inside a Computed a Value cannot be set: do it at the next flush.
+			Scheduler.enqueue({ _queued = true, _run = publish })
+		end
+	end
+
 	local root = scope:New "Frame" {
 		Name = "Root",
 		BackgroundTransparency = 1,
@@ -255,8 +311,18 @@ function ResponsiveGui.new(scope: any, props: any): Instance
 			warned[message] = true
 			Debug.warn(`ResponsiveGui '{gui.Name}': {message}`)
 		end
+		local overflow = overflowing(gui, root)
+		if overflow ~= nil and not warned[overflow] then
+			warned[overflow] = true
+			Debug.warn(`ResponsiveGui '{gui.Name}': {overflow}`)
+		end
 	end
-	Observer.new(scope, scale):onChange(check)
+	Observer.new(scope, scale):onChange(function()
+		-- Later: the new scale is written to the Instances in this flush, after this callback.
+		if Debug.enabled then
+			task.defer(check)
+		end
+	end)
 	if Debug.enabled then
 		task.defer(check)
 	end

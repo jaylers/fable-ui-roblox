@@ -227,3 +227,11 @@ M6.3 Breakpoint + tests; M6.4 the demo; M6.5 device matrix, screenshots, final d
   `SafeZoneOffsetsChanged` need the RobloxScript capability, and `GuiService.TopbarInset` only covers the
   top bar.
 * `AbsoluteSize` is valid right after parenting, so there is no first-frame flash.
+
+## 11. Milestone 6.6: real pixels (added by the owner after M6)
+
+`Fable.Screen.Scale` / `Fable.Screen.Available` (states), `scope:Px(value, { Fit, Scale, Available })`,
+`ResponsiveGui { ScaleRef = Value }`, a debug warning for children of the Root that overflow, a `TextSize`
+clamp at 100, and `Breakpoint` reading values that are states. Decisions: ceil always; Fit on by default
+(95%, shrunk sizes rounded down) for `UDim2`/`Vector2`, `Fit = false` turns it off; the name is `Px`. See
+`docs/responsive.md`.

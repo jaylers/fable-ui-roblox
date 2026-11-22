@@ -119,6 +119,8 @@ export type Screen = {
 	Device: StateObject<Device>,
 	Orientation: StateObject<Orientation>,
 	SafeInsets: StateObject<Insets>,
+	Available: StateObject<Vector2>,
+	Scale: StateObject<number>,
 	setDevice: (device: Device?) -> (),
 	setThresholds: (values: { PhoneMaxShortSide: number?, Hysteresis: number? }) -> (),
 }
@@ -189,6 +191,16 @@ export type Scope = {
 		`Fable.Screen.Device`; a missing device uses the nearest listed one. Values may be any type.
 	]=]
 	Breakpoint: (self: Scope, values: { [string]: any }) -> Computed<any>,
+	--[=[
+		`scope:Px(value, options?)`: `value` (a number, UDim, UDim2 offsets or Vector2, or a state of one) in
+		real pixels on the screen, as a state in reference pixels for a ResponsiveGui. Rounded up; a UDim2 or
+		Vector2 is shrunk to at most 95% of the screen (`Fit = false` or `Fit = 0.8` change that).
+	]=]
+	Px: (
+		self: Scope,
+		value: any,
+		options: { Fit: (boolean | number)?, Scale: any?, Available: any? }?
+	) -> Computed<any>,
 	ForEach: (
 		self: Scope,
 		items: any,

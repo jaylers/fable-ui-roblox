@@ -68,7 +68,23 @@ local function getMember(instance: any, name: string): any
 	return instance[name]
 end
 
+-- The engine only accepts a TextSize up to 100. Sizes that come from `Fable.Px` can be larger on a small
+-- screen, so a bigger one is clamped (with a warning, once) rather than failing.
+local MAX_TEXT_SIZE = 100
+local warnedTextSize = false
+
 local function setMember(instance: any, name: string, value: any)
+	if name == "TextSize" and type(value) == "number" and value > MAX_TEXT_SIZE then
+		if not warnedTextSize then
+			warnedTextSize = true
+			Debug.warn(
+				`TextSize {value} is above the engine's limit of {MAX_TEXT_SIZE}, so {MAX_TEXT_SIZE} is used. `
+					.. "With scope:Px on a small screen, ask for a smaller text size or use a layout "
+					.. "for that device. (This warning is shown once.)"
+			)
+		end
+		value = MAX_TEXT_SIZE
+	end
 	instance[name] = value
 end
 

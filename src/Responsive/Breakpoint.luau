@@ -8,6 +8,10 @@
 	scope:New "UIGridLayout" { FillDirectionMaxCells = columns }
 	```
 
+	A value may itself be a state (`Phone = scope:Px(52)`): the Breakpoint reads through it and follows it, so
+	both `scope:Px(scope:Breakpoint { ... })` and `scope:Breakpoint { Phone = scope:Px(...) }` work. (The
+	price: a state can never be the *value* of a Breakpoint, it is always read.)
+
 	A device you do not list uses the nearest one you did, going along Phone, Tablet, Desktop, Console;
 	if two are equally near, the smaller device wins (the safer choice on a small screen). The fallbacks
 	are worked out once, so a change of device costs one table read and allocates nothing.
@@ -62,7 +66,14 @@ function Breakpoint.new(scope: any, values: any): any
 	end
 	local resolved = Breakpoint.resolve(values)
 	return Computed.new(scope, function(use)
-		return resolved[use(Screen.Device)]
+		local value = resolved[use(Screen.Device)]
+		-- A value that is itself a state (a Px, a Value, another Breakpoint) is read through, and the
+		-- Breakpoint then follows it too.
+		if type(value) == "table" and value._isState then
+			local read: any = use
+			return read(value)
+		end
+		return value
 	end)
 end
 

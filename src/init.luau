@@ -26,6 +26,7 @@ local ForEach = require(script.Lists.ForEach)
 local Hydrate = require(script.Instances.Hydrate)
 local New = require(script.Instances.New)
 local Observer = require(script.Core.Observer)
+local Px = require(script.Responsive.Px)
 local OnChange = require(script.Instances.OnChange)
 local OnEvent = require(script.Instances.OnEvent)
 local ReducedMotion = require(script.Animation.ReducedMotion)
@@ -67,6 +68,7 @@ local newScope = Scope.newFactory({
 	ForEach = ForEach.new,
 	ResponsiveGui = ResponsiveGui.new,
 	Breakpoint = Breakpoint.new,
+	Px = Px.new,
 }, {
 	-- On a destroyed scope, New/Hydrate hand back an already-destroyed Instance (or, for
 	-- Hydrate, the Instance untouched) instead of nothing.
