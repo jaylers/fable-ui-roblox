@@ -5,7 +5,7 @@ registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
 description = "Fine-grained reactive UI framework for Roblox with built-in responsive scaling"
 license = "MIT"
-include = ["src", "src/**", "default.project.json", "wally.toml", "README.md"]
+include = ["src", "src/**", "default.project.json", "wally.toml", "README.md", "LICENSE"]
 exclude = ["**"]
 
 # Fable has NO runtime dependencies. Dev tooling only:
