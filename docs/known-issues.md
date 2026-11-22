@@ -46,22 +46,12 @@ tables turns up (for example a generated per-class property type, which Phase 1 
 old Luau solver it reports sealed table literals and the scope type as incompatible. Annotate inside
 the callback instead (`local item: Slot = use(value)` in a Computed). Revisit with the new solver.
 
-## Removing many ForEach items is slower than a hand-written loop (target: 1.5x, measured: 1.9x)
+## Removing many ForEach items (fixed in Milestone 7)
 
-**Measured (Milestone 5, 500 items, a Frame holding a TextLabel each).** Removing the last 250 items took
-2.50 ms with ForEach and 1.30 ms for a loop that destroys the same Instances (1.9x, over the 1.5x target of
-the spec) in a Studio Play session; on Lune it was 1.85 ms against 0.51 ms. The other cases are inside the
-target: add 1 item 1.4x, remove 1 item 1.6x (a 0.06 ms difference), add 500 items 1.4x, reverse / swap /
-change all values 1.0x to 1.1x.
-
-**Where the time probably goes (not measured yet).** Each removed item destroys its scope, which unlinks
-its Value, its Computeds and its bindings and disconnects the `Destroying` connection of every Instance
-the item made, before the Instances themselves are destroyed. A hand-written loop does only the
-`Destroy()` calls.
-
-**Status.** Left as is; to be profiled and fixed in Milestone 7 (benchmark and profiling). Ideas to try
-then: skip the per-Instance work when the whole subtree is being destroyed anyway, and destroy items in
-one pass.
+Removing 250 of 500 items took 1.9x to 2.0x of a hand-written loop in Milestone 5. Milestone 7 found the cost
+(per-Instance connection and scope work done for Instances that are destroyed anyway) and brought it to **1.48x**
+(2,000 items, remove 1,000: 1.52x). See [performance.md](performance.md), section 3.2. Kept here so the history is
+not lost; nothing to do.
 
 ## Ideas for a later phase (not planned for Phase 1)
 

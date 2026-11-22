@@ -95,8 +95,8 @@ Measured with a list of 500 items (a Frame holding a TextLabel each), see `docs/
 | Operation | Instances created | Fable vs. a hand-written loop doing the same |
 |---|---|---|
 | add 500 to an empty list | 1000 | 1.4x |
-| add 1 at the end | 2 | 1.4x |
-| remove 1 / remove 250 | 0 | 1.6x / 1.9x |
-| reverse / swap two / change all values | 0 | 1.1x / 1.0x / 1.0x |
+| add 1 at the end | 2 | 1.02x |
+| remove 1 / remove 250 | 0 | 0.85x / 1.48x |
+| reverse / swap two / change all values | 0 | 1.00x / 0.89x / 1.06x |
 
-(Studio, Play, client, median of 7 runs; the numbers for Lune are in the Milestone 5 commit message.)
+(Studio, Play, client, after the Milestone 7 work; the full table, method and machine are in [performance.md](performance.md).)

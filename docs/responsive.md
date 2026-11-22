@@ -167,7 +167,7 @@ of `52`, a button of `192`, chosen for the smallest scale of each device kind, a
 
 Measured in Roblox Studio (Play session, client datamodel) with the Studio Device Simulator, using
 `StudioDeviceSimulatorService` from `execute_luau`. These facts shape the Milestone 6 design
-(`docs/m6-plan.md`). The API docs of this milestone will be added to this file when it is built.
+(`docs/m6-plan.md`). For how to use the API, read [responsive-guide.md](responsive-guide.md).
 
 ## How the devices were switched
 
