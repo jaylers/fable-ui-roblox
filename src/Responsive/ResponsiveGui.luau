@@ -194,6 +194,7 @@ function ResponsiveGui.new(scope: any, props: any): Instance
 	local guiProps: { [any]: any } = {
 		Name = "ResponsiveGui",
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		Parent = parent,
 	}
 	local userChildren: any = nil
 	for key, value in props do

@@ -32,9 +32,10 @@ tools (`execute_luau`, `start_stop_play`). Nothing else talks to Studio, and no 
 5. **Engine specs in a Play session** (real frame rate): Jest-Lua cannot run in Play because it needs
    `loadstring`, which is not available there (and we do not change `LoadStringEnabled`). Use the small
    runner instead: `start_stop_play` with `is_start: true`, wait a few seconds, send
-   `scripts/studio/run-engine-tests.luau` with `datamodel_type: "Client"`, then `start_stop_play` with
-   `is_start: false`. It ends with `RESULT: PASSED` or lists the failures. Set `FILTER` at the top of the
-   script to run only specs whose name contains some text. In Edit mode `RenderStepped` fires at a reduced
+   `return require(game.ReplicatedStorage.Benchmarks.EngineRunner)(nil)` with `datamodel_type: "Client"`
+   (Rojo syncs `scripts/studio/run-engine-tests.luau` as that module), then `start_stop_play` with
+   `is_start: false`. It ends with `RESULT: PASSED` or lists the failures. The argument is a filter: only
+   specs whose name contains that text run (`nil` = all). In Edit mode `RenderStepped` fires at a reduced
    rate (about 15 times a second when measured), so frame-based specs should be confirmed in Play. The
    header line prints the measured `RenderStepped` rate; it can also be low when the Studio window is not
    in front.
@@ -45,11 +46,20 @@ tools (`execute_luau`, `start_stop_play`). Nothing else talks to Studio, and no 
   send `scripts/studio/bench-lists.luau` with `datamodel_type: "Client"` (the same measuring code as
   `lune run scripts/bench`, synced as `ReplicatedStorage.Benchmarks.ListBench`). Use a fresh Play session:
   `execute_luau` in Edit keeps the modules it required earlier, so it may still hold an old Fable.
-* **Inventory stress demo** (`examples/inventory-stress.client.luau`, 500 slots): in `dev.project.json` it is
-  in StarterPlayerScripts and the basic demo is disabled (`Disabled = true`), so pressing **Play** shows the
-  stress demo. Buttons: update every frame / 10 per second / off, reverse order, +10 / -10 slots; the panel
-  shows FPS, Instance count and updates per second. To see the basic demo instead, enable it and disable
-  the stress demo in the Explorer (or swap them in `dev.project.json`).
+* **Demos**: in `dev.project.json` three demos are LocalScripts in StarterPlayerScripts and only one is enabled
+  (`Disabled = false`): the **responsive inventory** (`examples/responsive-inventory.client.luau`, try it with
+  the Studio Device Simulator in the Test tab). The basic demo and the **inventory stress test**
+  (`examples/inventory-stress.client.luau`, 500 slots: update every frame / 10 per second / off, reverse
+  order, +10 / -10 slots, and a panel with FPS, Instance count and updates per second) are
+  `Disabled = true`; enable the one you want to run in the Explorer (and disable the other), or swap them in
+  `dev.project.json`.
+* **Device matrix** (`scripts/studio/device-matrix.luau`): in a Play session with the responsive demo,
+  `return require(game.ReplicatedStorage.Benchmarks.DeviceMatrix)("iPhone 17 Pro", true)` switches the Studio
+  Device Simulator (`StudioDeviceSimulatorService`, scriptable from `execute_luau`) and checks the demo (not
+  overflowing, text >= 12 px, buttons >= 44 px); `screen_capture` then takes the picture. **Stop the
+  simulation (`StopSimulationAsync()`) before stopping Play**: a simulated Xbox keeps the ten-foot top bar in
+  the next session. Real clicks: `user_mouse_input` takes coordinates of the full device screen (viewport
+  position plus the safe insets).
 
 ### The engine-spec runner (`scripts/studio/run-engine-tests.luau`)
 

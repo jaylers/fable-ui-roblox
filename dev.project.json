@@ -20,6 +20,12 @@
 				"$className": "Folder",
 				"ListBench": {
 					"$path": "scripts/lib/list-bench.luau"
+				},
+				"DeviceMatrix": {
+					"$path": "scripts/studio/device-matrix.luau"
+				},
+				"EngineRunner": {
+					"$path": "scripts/studio/run-engine-tests.luau"
 				}
 			}
 		},
@@ -34,7 +40,13 @@
 					}
 				},
 				"FableInventoryStress": {
-					"$path": "examples/inventory-stress.client.luau"
+					"$path": "examples/inventory-stress.client.luau",
+					"$properties": {
+						"Disabled": true
+					}
+				},
+				"FableResponsiveInventory": {
+					"$path": "examples/responsive-inventory.client.luau"
 				}
 			}
 		}

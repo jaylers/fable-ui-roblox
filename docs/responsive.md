@@ -1,4 +1,133 @@
-# Fable responsive: engine facts (Milestone 6.0 spike)
+# Fable responsive: Screen, ResponsiveGui, Breakpoint
+
+```lua
+local Fable = require(ReplicatedStorage.Fable)
+local scope = Fable.scoped()
+
+-- Sizes that depend on the device: a state that follows Fable.Screen.Device.
+local windowSize = scope:Breakpoint {
+	Phone = UDim2.fromOffset(1800, 1000),
+	Tablet = UDim2.fromOffset(1560, 900),
+	Desktop = UDim2.fromOffset(900, 640),   -- a device you leave out uses the nearest one
+}
+local textSize = scope:Breakpoint { Phone = 52, Tablet = 28, Desktop = 20 }
+
+-- Design in 1920x1080 pixels; ResponsiveGui scales it to fit the screen, never overflowing.
+scope:ResponsiveGui {
+	Name = "Inventory",
+	[Fable.Children] = {
+		scope:New "Frame" {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),   -- centred, on every screen
+			Size = windowSize,
+			[Fable.Children] = {
+				scope:New "TextLabel" { Text = "Inventory", TextSize = textSize },
+			},
+		},
+	},
+}
+```
+
+A complete example is `examples/responsive-inventory.client.luau`.
+
+## `scope:ResponsiveGui { ... }`
+
+A ScreenGui whose content is designed in reference pixels and scaled to fit. Returns the ScreenGui.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `[Fable.Children]` | | Goes into a `Root` frame inside the ScreenGui. |
+| `ReferenceSize` | `Vector2.new(1920, 1080)` | The canvas you design on. A Vector2, a state, or a `Breakpoint` (a reference per device, for advanced use). |
+| `ReferenceSizePortrait` | `Vector2.new(1080, 1920)` | Used when the screen is taller than wide. |
+| `MaxScale` | `1.5` | The largest scale. |
+| `MinScale` | `0.5` | Only a **level for a debug warning** (see below); it never raises the scale. |
+| `ScreenInsets` | `Enum.ScreenInsets.CoreUISafeInsets` | Keeps the content clear of the notch and Roblox's top bar. |
+| `Parent` | the LocalPlayer's `PlayerGui` | An error where there is no LocalPlayer (a server, a test). |
+| anything else | | Other ScreenGui properties (`Name`, `DisplayOrder`, ...) and keys such as `Fable.Ref`. |
+
+* **The scale** is `min(fit, MaxScale)`, with `fit = min(availW / refW, availH / refH)` and the available
+  area being `ScreenGui.AbsoluteSize` (it already excludes the insets). It is **never above `fit`**, so the
+  content never overflows and the aspect ratio is always kept. It is recomputed only when the AbsoluteSize
+  changes, never per frame.
+* **Structure:** `ScreenGui > Root (Frame, UIScale)`. The Root is `1 / scale` the size of the ScreenGui and is
+  scaled back, so it fills the screen exactly. Inside it `UDim2.fromScale(1, 1)` is the whole available area,
+  scale positions mean what they say (a UI with `AnchorPoint = 0.5` and `Position = fromScale(0.5, 0.5)` is
+  centred) and offsets are reference pixels. (A UIScale directly under a ScreenGui also shrinks scale
+  positions, which is why the Root is there; see "Engine facts" below.)
+* **Small screens:** on a phone the whole 1920x1080 canvas is shown at about 0.3, so a layout made for a
+  desktop is small there. Do not expect `MinScale` to fix that (it would overflow): give the phone a layout of
+  its own with `Breakpoint` (bigger text and buttons, fewer columns, a drawer instead of a side panel).
+* **Debug mode** (`Fable.setDebug(true)`) warns, once each: when the scale is below `MinScale` (with the
+  advice to use a `Breakpoint`); when text ends up under **12 real pixels** (`TextSize x scale`, not for
+  `TextScaled`); and, on a Phone or Tablet, when a button is under **44 real pixels**. There is no cost
+  when debug mode is off.
+
+## `scope:Breakpoint { Phone = ..., Tablet = ..., Desktop = ..., Console = ... }`
+
+A Computed over `Fable.Screen.Device`; values can be any type, and you list at least one device. A device you
+leave out uses the nearest listed one, going along Phone, Tablet, Desktop, Console; when two are equally
+near, the smaller device wins. The fallbacks are worked out once, so a change of device is one table read.
+
+## `Fable.Screen`
+
+| State | Meaning |
+|---|---|
+| `Fable.Screen.Size` | `Vector2`, the camera's `ViewportSize` |
+| `Fable.Screen.Device` | `"Phone"`, `"Tablet"`, `"Desktop"` or `"Console"` |
+| `Fable.Screen.Orientation` | `"Landscape"` or `"Portrait"` (taller than wide) |
+| `Fable.Screen.SafeInsets` | `{ Top, Left, Bottom, Right }` in pixels, from the full screen to what `CoreUISafeInsets` leaves (the notch, the home indicator and the top bar). For a full-screen background with `ScreenInsets = None`. |
+
+They are state objects: `use(Fable.Screen.Device)` inside a Computed, or `scope:Observer(Fable.Screen.Device)`.
+
+* `Fable.Screen.setDevice("Phone")` forces a device (to try a layout); `setDevice(nil)` goes back to automatic.
+* `Fable.Screen.setThresholds({ PhoneMaxShortSide = 500, Hysteresis = 20 })` changes the numbers below.
+* Lazy and event driven (see the header of `src/Responsive/Screen.luau`): nothing is connected until first
+  use, and without a LocalPlayer (server, tests) it holds the defaults (1920x1080, Desktop, Landscape, no
+  insets). It reads two probe ScreenGuis in the PlayerGui (`FableScreenProbeNone`, `FableScreenProbeCore`).
+
+How the device is chosen (the first rule that matches):
+
+1. `Screen.setDevice(...)`
+2. `GuiService:IsTenFootInterface()` -> Console
+3. a gamepad and no touch, keyboard or mouse -> Console
+4. touch, and not (keyboard and mouse), and the short side of the viewport < 500 -> Phone
+5. touch, and not (keyboard and mouse) -> Tablet
+6. everything else -> Desktop
+
+The limit of 500 has a band of 20 points around it (leaving Phone needs 520, going back needs under 480), so a
+window being resized around it does not flap. A touch laptop or Chromebook (touch, keyboard and mouse) is
+Desktop; a foldable is Phone folded and Tablet unfolded; a PC with a gamepad plugged in stays Desktop; an iPad
+with a keyboard and mouse attached counts as Desktop while they are attached.
+
+## Test results (the responsive inventory demo, Studio Device Simulator, landscape)
+
+`scripts/studio/device-matrix.luau` checks each device. Pass criteria: nothing overflows the available area,
+which `CoreUISafeInsets` keeps clear of the notch and the top bar; the window is not stretched or squeezed;
+every visible text is at least 12 real pixels and no text is cut off; every visible button is at least 44.
+
+| Device | Viewport | Device | Scale | Safe T/L/B/R | Smallest text | Smallest button | Result |
+|---|---|---|---|---|---|---|---|
+| Desktop 1920x1080 | 1919x1079 | Desktop | 0.945 | 58/0/0/0 | 18.9 | 68.1 | PASS |
+| Laptop 1366x768 | 1365x768 | Desktop | 0.657 | 58/0/0/0 | 13.1 | 47.3 | PASS |
+| iPad 6th gen 1024x768 | 1023x768 | Tablet | 0.533 | 58/0/0/0 | 14.9 | 48.0 | PASS |
+| iPad Pro M5 13in | 1375x1032 | Tablet | 0.716 | 58/0/0/0 | 20.1 | 64.5 | PASS |
+| iPhone 17 Pro | 750x381 | Phone | 0.299 | 78/62/0/62 | 15.6 | 57.4 | PASS |
+| iPhone 13 | 749x388 | Phone | 0.306 | 58/47/0/47 | 15.9 | 58.7 | PASS |
+| Galaxy S25 Ultra | 685x338 | Phone | 0.259 | 58/47/21/47 | 13.5 | 49.8 | PASS |
+| Galaxy A06 | 705x338 | Phone | 0.259 | 58/47/21/47 | 13.5 | 49.8 | PASS |
+| Xbox One | 1919x1079 | Console | 0.945 | 58/0/0/0 | 18.9 | 68.1 | PASS |
+
+Screenshots: `docs/screenshots/responsive-*.jpg`.
+
+**What the matrix taught (design notes):** the scale depends on the screen, not only on the device kind. The
+demo's first sizes passed on a 1080p desktop and failed on a 1366x768 laptop (0.657) and on the smallest
+phones (0.26), because the layout of one device kind has to be sized for the smallest scale that device kind
+can have. The final numbers are chosen for that, so they are bigger than needed on big screens. Writing the
+sizes in real pixels (a "44 real pixels" unit) would be easier; that is a possible addition, not in this milestone.
+
+---
+
+# Engine facts (Milestone 6.0 spike)
 
 Measured in Roblox Studio (Play session, client datamodel) with the Studio Device Simulator, using
 `StudioDeviceSimulatorService` from `execute_luau`. These facts shape the Milestone 6 design

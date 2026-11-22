@@ -52,12 +52,16 @@ describe("animations in the real engine", function()
 		local tween = scope:Tween(goal, TweenInfo.new(0.3, Enum.EasingStyle.Linear))
 		local start = os.clock()
 		goal:set(100)
+		Fable.flush()
+		-- It does not jump: it only moves when the engine's frame signal fires.
+		expect(tween:get() ~= 100).toBe(true)
 
 		expect(waitUntil(function()
 			return tween:get() == 100
 		end, 5)).toBe(true)
+		-- No lower bound on the time: the first frame's delta time can include time from before the
+		-- change (a slow frame in Edit mode), so a 0.3 s tween may finish in less than 0.3 s of wall time.
 		local elapsed = os.clock() - start
-		expect(elapsed >= 0.25).toBe(true)
 		expect(elapsed < 4).toBe(true)
 		expect(Debug.stats.connections).toBe(connectionsBefore)
 		scope:destroy()
