@@ -192,12 +192,7 @@ describe("Computed", function()
 	it(
 		"survives a chain deeper than the stack: reports an error and keeps working afterwards",
 		function()
-			local Debug = require(ReplicatedStorage.Fable.Core.Debug)
 			local Dependency = require(ReplicatedStorage.Fable.Core.Dependency)
-			local warnings = 0
-			Debug.setWarnHandler(function()
-				warnings += 1
-			end)
 			local scope = Fable.scoped()
 			local base = scope:Value(0)
 			local previous: Fable.StateObject<number> = base
@@ -209,8 +204,7 @@ describe("Computed", function()
 			end
 			previous:get()
 			scope:destroy()
-			Debug.setWarnHandler(nil)
-			expect(warnings > 0).toBe(true)
+			expect(#warnings > 0).toBe(true)
 			-- The depth counter was not left raised: a Value can still be set, and nothing is "inside" a Computed.
 			expect(Dependency.depth).toBe(0)
 			local other = Fable.scoped()
