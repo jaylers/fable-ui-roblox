@@ -80,6 +80,7 @@ function Loader.create()
 	local game = roblox.deserializePlace(fs.readFile(PLACE_PATH))
 
 	-- 2. Roblox-like runtime pieces ------------------------------------------------
+	local runtimeFlags = { isClient = true }
 	local Heartbeat = newSignal()
 	local fakeServices = {
 		-- Studio-only service; Jest uses it just to label test files.
@@ -106,11 +107,42 @@ function Loader.create()
 			IsStudio = function()
 				return false
 			end,
+			-- Behaves like a client, so Fable uses RenderStepped; tests flip this to check the server path.
 			IsClient = function()
-				return false
+				return runtimeFlags.isClient
 			end,
 			IsServer = function()
-				return true
+				return not runtimeFlags.isClient
+			end,
+		},
+		-- Only the setting Fable reads. The real property is read-only; tests use Fable's own override.
+		GuiService = {
+			ReducedMotionEnabled = false,
+		},
+		-- Just GetValue, with the common styles. The real engine values are checked in Studio.
+		TweenService = {
+			GetValue = function(_, alpha, style, direction)
+				local function ease(a)
+					local name = style.Name
+					if name == "Quad" then
+						return a * a
+					elseif name == "Cubic" then
+						return a * a * a
+					elseif name == "Sine" then
+						return 1 - math.cos(a * math.pi / 2)
+					end
+					return a
+				end
+				local d = direction.Name
+				if d == "In" then
+					return ease(alpha)
+				elseif d == "Out" then
+					return 1 - ease(1 - alpha)
+				end
+				if alpha < 0.5 then
+					return ease(alpha * 2) / 2
+				end
+				return 1 - ease((1 - alpha) * 2) / 2
 			end,
 		},
 	}
@@ -147,6 +179,19 @@ function Loader.create()
 		_VERSION = "Luau",
 		task = task,
 		shared = {},
+		-- Only the fields Fable reads.
+		TweenInfo = {
+			new = function(time, style, direction, repeatCount, reverses, delayTime)
+				return {
+					Time = time or 1,
+					EasingStyle = style or roblox.Enum.EasingStyle.Quad,
+					EasingDirection = direction or roblox.Enum.EasingDirection.Out,
+					RepeatCount = repeatCount or 0,
+					Reverses = reverses or false,
+					DelayTime = delayTime or 0,
+				}
+			end,
+		},
 		DateTime = {
 			now = function()
 				local now = datetime.now()
@@ -285,6 +330,9 @@ function Loader.create()
 
 	return {
 		game = game,
+		runtimeFlags = runtimeFlags,
+		-- The fake services Fable sees (RunService, TweenService, GuiService, ...).
+		services = fakeServices,
 		loadModule = loadModule,
 		stop = function()
 			running = false

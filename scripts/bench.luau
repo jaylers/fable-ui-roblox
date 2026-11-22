@@ -11,6 +11,7 @@
 ]=]
 
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 
 local Loader = require("./lib/loader")
 
@@ -19,10 +20,28 @@ local ReplicatedStorage = runtime.game:GetService("ReplicatedStorage")
 local Fable = runtime.loadModule(ReplicatedStorage.Fable)
 local Debug = runtime.loadModule(ReplicatedStorage.Fable.Core.Debug)
 local Scheduler = runtime.loadModule(ReplicatedStorage.Fable.Core.Scheduler)
+local AnimationLoop = runtime.loadModule(ReplicatedStorage.Fable.Animation.AnimationLoop)
 
 Debug.setWarnHandler(function() end)
 
 local RUNS = 15
+
+-- This script runs in plain Lune, so the Roblox datatypes it needs come from @lune/roblox.
+local UDim2 = roblox.UDim2
+local Vector3 = roblox.Vector3
+local TweenInfo = {
+	new = function(time: number, style: any)
+		return {
+			Time = time,
+			EasingStyle = style,
+			EasingDirection = roblox.Enum.EasingDirection.Out,
+			RepeatCount = 0,
+			Reverses = false,
+			DelayTime = 0,
+		}
+	end,
+}
+local Enum = roblox.Enum
 
 -- Runs `fn` RUNS times (after one warm-up) and returns the median seconds.
 local function measure(fn)
@@ -226,7 +245,87 @@ do
 	)
 end
 
--- 8. allocation in the hot path ----------------------------------------------------------------
+-- 8. animations: 200 running at once, one frame at a time ------------------------------------------
+-- A very long duration / far goal keeps every animation running for the whole measurement.
+local function animationFrameBenchmark(name, make, note)
+	local scope = Fable.scoped()
+	local goal = scope:Value(make.start)
+	local count = 200
+	for i = 1, count do
+		make.create(scope, goal, i)
+	end
+	goal:set(make.target)
+	Fable.flush()
+	local seconds = measure(function()
+		for _ = 1, 100 do
+			AnimationLoop.step(1 / 60)
+		end
+	end)
+	report(name, seconds, 100 * count, note or "per animation per frame")
+	scope:destroy()
+end
+
+-- The Lune TweenService is a fake. Make GetValue the cheapest possible (identity, no allocation) so
+-- these numbers show Fable's own cost; the real engine call is measured in Studio (Milestone 7).
+runtime.services.TweenService.GetValue = function(_, alpha)
+	return alpha
+end
+
+-- Long enough to keep running through every measurement; the goals are far enough away that
+-- the value changes by whole pixels every frame.
+local LONG = TweenInfo.new(10000, Enum.EasingStyle.Linear)
+animationFrameBenchmark("200 Tweens (number), 1 loop, step x100 frames", {
+	start = 0,
+	target = 1000000000,
+	create = function(scope, goal)
+		scope:Tween(goal, LONG)
+	end,
+})
+animationFrameBenchmark("200 Springs (number), step x100 frames", {
+	start = 0,
+	target = 1e9,
+	create = function(scope, goal)
+		scope:Spring(goal, 0.1, 1)
+	end,
+})
+animationFrameBenchmark("200 Tweens (UDim2), step x100 frames", {
+	start = UDim2.fromOffset(0, 0),
+	target = UDim2.fromOffset(1000000000, 1000000000),
+	create = function(scope, goal)
+		scope:Tween(goal, LONG)
+	end,
+}, "per animation per frame (allocates a UDim2)")
+animationFrameBenchmark("200 Springs (Vector3), step x100 frames", {
+	start = Vector3.new(0, 0, 0),
+	target = Vector3.new(1e9, 1e9, 1e9),
+	create = function(scope, goal)
+		scope:Spring(goal, 0.1, 1)
+	end,
+})
+do
+	local scope = Fable.scoped()
+	local goal = scope:Value(UDim2.fromOffset(0, 0))
+	for _ = 1, 200 do
+		scope:New "Frame" { Size = scope:Tween(goal, LONG) }
+	end
+	goal:set(UDim2.fromOffset(1000000000, 1000000000))
+	Fable.flush()
+	local writesBefore = Debug.stats.writes
+	local seconds = measure(function()
+		for _ = 1, 100 do
+			AnimationLoop.step(1 / 60)
+		end
+	end)
+	report(
+		"200 Frames with Size bound to a Tween: frame + property write",
+		seconds,
+		100 * 200,
+		`per Frame per frame; writes counted: {Debug.stats.writes - writesBefore}`
+	)
+	scope:destroy()
+end
+
+-- 9. allocation in the hot path ----------------------------------------------------------------
 -- Lune only exposes collectgarbage("count"), so the collector cannot be forced or stopped.
 -- Instead the heap is sampled around small chunks of operations and only growth is summed:
 -- a loop that allocates nothing adds exactly ~0, while allocation shows up as growth even if
@@ -274,6 +373,24 @@ do
 	allocations["set + Observer queued + flush (100,000x)"] = allocatedKB(function(i)
 		value:set(i)
 		Fable.flush()
+	end)
+	scope:destroy()
+end
+
+for _, kind in { "Tween", "Spring" } do
+	local scope = Fable.scoped()
+	local goalNumber = scope:Value(0)
+	for _ = 1, 100 do
+		if kind == "Tween" then
+			scope:Tween(goalNumber, LONG)
+		else
+			scope:Spring(goalNumber, 0.1, 1)
+		end
+	end
+	goalNumber:set(1000000000)
+	Fable.flush()
+	allocations[`100 {kind}s (number) stepping, 1,000 frames`] = allocatedKB(function()
+		AnimationLoop.step(1 / 60)
 	end)
 	scope:destroy()
 end

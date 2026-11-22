@@ -15,7 +15,11 @@ Prerequisites: Studio running with a **throwaway** place open, "Enable Studio as
 ```bash
 scripts/studio/run-tests.sh                    # Fable + tests are refreshed on every run
 scripts/studio/run-tests.sh --refresh-packages # also re-copy the Jest-Lua packages
+scripts/studio/run-tests.sh --play             # also run the suite in a Play session (Client datamodel)
 ```
+
+`--play` starts a Play session in Studio (and stops it afterwards). In Edit mode `RenderStepped` fires
+at a reduced rate (about 15 times a second when measured), so use `--play` to see real frame rates.
 
 The script builds a JSON bundle of every script, serves it on `127.0.0.1`, and runs
 `scripts/studio/install.luau` and `scripts/studio/run-tests.luau` in the place through Studio's
@@ -30,5 +34,7 @@ The place is not saved or published by the script.
   (both yield once) before asserting on their effects. On Lune the fake signals fire synchronously,
   which the extra yield does not disturb.
 * Compare datatypes (`Color3`, `UDim2`, ...) with `==`, not `toBe`.
+* Animation tests drive time themselves with `AnimationLoop.step(dt)` so they are deterministic;
+  tests that need real frames and real time live in `tests/engine/`.
 * Some properties cannot be read on Lune (for example `TextLabel.Font`); keep those checks in
   `tests/engine/`.

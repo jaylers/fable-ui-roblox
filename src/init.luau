@@ -26,9 +26,12 @@ local New = require(script.Instances.New)
 local Observer = require(script.Core.Observer)
 local OnChange = require(script.Instances.OnChange)
 local OnEvent = require(script.Instances.OnEvent)
+local ReducedMotion = require(script.Animation.ReducedMotion)
 local Ref = require(script.Instances.Ref)
 local Scheduler = require(script.Core.Scheduler)
 local Scope = require(script.Core.Scope)
+local Spring = require(script.Animation.Spring)
+local Tween = require(script.Animation.Tween)
 local Types = require(script.Types)
 local Value = require(script.Core.Value)
 
@@ -39,6 +42,8 @@ export type Peek = Types.Peek
 export type Value<T> = Types.Value<T>
 export type Computed<T> = Types.Computed<T>
 export type Observer<T> = Types.Observer<T>
+export type Tween<T> = Types.Tween<T>
+export type Spring<T> = Types.Spring<T>
 export type Scope = Types.Scope
 export type SpecialKey = Types.SpecialKey
 export type PropertyTable = Types.PropertyTable
@@ -49,6 +54,8 @@ local newScope = Scope.newFactory({
 	Observer = Observer.new,
 	New = New.new,
 	Hydrate = Hydrate.new,
+	Tween = Tween.new,
+	Spring = Spring.new,
 }, {
 	-- On a destroyed scope, New/Hydrate hand back an already-destroyed Instance (or, for
 	-- Hydrate, the Instance untouched) instead of nothing.
@@ -110,6 +117,12 @@ local Fable = {
 		an Instance, an array, a dictionary (key = Name) or a state object holding those.
 	]=]
 	Children = Children.key :: Types.SpecialKey,
+
+	--[=[
+		Tween and Spring jump straight to their goal when the player has "reduce motion" turned on
+		(`GuiService.ReducedMotionEnabled`). Pass `false` to animate regardless. Default: `true`.
+	]=]
+	setRespectReducedMotion = ReducedMotion.setRespect :: (enabled: boolean) -> (),
 
 	--[=[
 		Turns extra diagnostics on or off (for example a warning when `get()` is called inside

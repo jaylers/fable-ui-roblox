@@ -186,6 +186,10 @@ local function build(inner: any, instance: Instance, className: string, props: a
 			if key == "Parent" then
 				parentValue = value
 			else
+				if key == "LayoutOrder" then
+					-- The user chose it, so the automatic order in Fable.Children leaves it alone.
+					Children.markUserOrder(instance)
+				end
 				setProperty(inner, instance, className, key, value)
 			end
 		elseif keyType == "table" then

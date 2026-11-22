@@ -73,7 +73,28 @@ Accepts:
 * states inside arrays and dictionaries (each is reactive on its own);
 * an object with an `_attachChildren(self, scope, parent)` method (the hook `ForEach` will use).
 
-Sibling order is not managed: use `LayoutOrder`/`ZIndex`.
+### Automatic `LayoutOrder`
+
+Children that come from an **array** get `LayoutOrder` = their position in it (1, 2, 3, ...), so a
+`UIListLayout` with `SortOrder = LayoutOrder` shows them in the order you wrote them:
+
+* Every entry counts, including ones that are not GuiObjects (a `UICorner` at position 1 makes the
+  next child position 2). Nested arrays continue the count. Entries that are not GuiObjects are skipped
+  without error.
+* **Your own `LayoutOrder` always wins.** Fable remembers when you pass `LayoutOrder` (a plain value or a
+  state, including `0`) to `New`/`Hydrate` and never touches that Instance.
+* If the array comes from a state, the numbers are redone when the array changes (only for children
+  Fable numbered). A state *inside* an array gives its children the number of its slot (several
+  children of one slot share it).
+* Dictionaries (key = Name) and a single child get no automatic number.
+* If something else changes an Instance's `LayoutOrder` after Fable set it, Fable stops managing that
+  Instance.
+
+**Limitation: an Instance that Fable did not create.** Fable cannot know whether you set its
+`LayoutOrder`, so a non-zero value is taken as yours and **`0` is taken as "not set"**. `0` is the engine
+default, which means a deliberate `0` on a plain `Instance.new(...)` (or one from Studio) is overwritten
+by the position. To keep `0`, create the Instance with `scope:New`/`scope:Hydrate` and pass
+`LayoutOrder = 0`.
 
 **Typing note:** with the old Luau type solver, an array that mixes Instances with states or nested
 arrays is reported as a type error; cast it (`:: { any }`). See [known issues](known-issues.md).

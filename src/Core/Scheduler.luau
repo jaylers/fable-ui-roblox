@@ -18,6 +18,9 @@ local head = 1
 local tail = 0
 local flushScheduled = false
 local flushing = false
+-- While held, enqueue does not schedule a deferred flush: whoever holds it (the animation loop)
+-- flushes itself, so no thread is created per frame.
+local held = false
 
 local Scheduler = {}
 
@@ -72,7 +75,20 @@ end
 function Scheduler.enqueue(effect: any)
 	tail += 1
 	queue[tail] = effect
-	if not flushScheduled and not flushing then
+	if not flushScheduled and not flushing and not held then
+		flushScheduled = true
+		Debug.stats.defers += 1
+		task.defer(deferredFlush)
+	end
+end
+
+--[=[
+	Internal. While held, `enqueue` does not schedule a deferred flush; the holder must call
+	`flush()` itself. Releasing the hold schedules a flush if work is still waiting.
+]=]
+function Scheduler.hold(on: boolean)
+	held = on
+	if not on and tail >= head and not flushScheduled and not flushing then
 		flushScheduled = true
 		Debug.stats.defers += 1
 		task.defer(deferredFlush)

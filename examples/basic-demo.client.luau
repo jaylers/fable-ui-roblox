@@ -3,12 +3,17 @@
 	Fable basic demo
 	================
 
-	A small dark UI built only with what Fable has today (no animation, no responsive scaling):
+	A small dark UI built with Fable (no responsive scaling yet):
 
-	  * a counter with  -1 / +1 / Reset  buttons
-	  * a button that opens and closes the window
+	  * a counter with  -1 / +1 / Reset  buttons (hover colours are Tweens)
+	  * a button that opens and closes the window (a Spring scales it, a Tween fades it)
 	  * text labels that follow state (a Computed that reads the counter)
-	  * a "details" panel that appears when the count reaches 5 (a Computed that builds an Instance)
+	  * a "details" panel that pops in when the count reaches 5 (a Computed that builds an Instance,
+	    plus a Spring and a Tween for the pop-in)
+
+	Animation follows the player's "Reduce motion" setting: when it is on, every Tween and Spring
+	jumps straight to its end value (nothing to do here; Fable.setRespectReducedMotion(false)
+	would turn that off).
 
 	How to run it
 	-------------
@@ -75,6 +80,53 @@ local launcherHint = scope:Computed(function(use)
 	return if use(windowOpen) then "The window is open" else "The window is closed"
 end)
 
+local hasDetails = scope:Computed(function(use)
+	return use(count) >= 5
+end)
+
+--------------------------------------------------------------------------------
+-- 3b. Animation
+--------------------------------------------------------------------------------
+-- scope:Tween(goal, info) is a state that eases towards `goal`; scope:Spring(goal, speed, damping)
+-- is one that follows it like a spring. Both start at the goal's current value and only move when
+-- the goal changes. Bind them to properties like any other state. They all share one frame loop.
+local FADE = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local HOVER = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+-- The window: fades (Tween) and scales (Spring, damping below 1 gives a small overshoot).
+local windowFade = scope:Tween(
+	scope:Computed(function(use)
+		return if use(windowOpen) then 0 else 1
+	end),
+	FADE
+)
+local windowScale = scope:Spring(
+	scope:Computed(function(use)
+		return if use(windowOpen) then 1 else 0.92
+	end),
+	24,
+	0.8
+)
+-- Hidden for real once it has faded out, so it cannot be clicked or take part in layout.
+local windowVisible = scope:Computed(function(use)
+	return use(windowFade) < 1
+end)
+
+-- The details panel: fades in and pops up a little when it appears.
+local detailsFade = scope:Tween(
+	scope:Computed(function(use)
+		return if use(hasDetails) then 0 else 1
+	end),
+	FADE
+)
+local detailsScale = scope:Spring(
+	scope:Computed(function(use)
+		return if use(hasDetails) then 1 else 0.85
+	end),
+	28,
+	0.7
+)
+
 --------------------------------------------------------------------------------
 -- 4. Small building blocks
 --------------------------------------------------------------------------------
@@ -99,8 +151,8 @@ local function Label(props: { [string]: any })
 	return scope:New("TextLabel")(properties)
 end
 
--- A button with a hover effect. `hovered` is its own little piece of state, and the
--- background colour is a Computed that follows it.
+-- A button with a hover effect. `hovered` is its own little piece of state, the wanted colour is
+-- a Computed that follows it, and a Tween eases the real colour towards that.
 local function Button(
 	props: {
 		name: string,
@@ -108,7 +160,6 @@ local function Button(
 		width: number,
 		onClick: () -> (),
 		accent: boolean?,
-		layoutOrder: number?,
 	}
 )
 	local hovered = scope:Value(false)
@@ -117,11 +168,14 @@ local function Button(
 
 	return scope:New "TextButton" {
 		Name = props.name,
-		LayoutOrder = props.layoutOrder or 0,
 		Size = UDim2.fromOffset(props.width, 40),
-		BackgroundColor3 = scope:Computed(function(use)
-			return if use(hovered) then hover else normal
-		end),
+		-- The colour the button should have, eased: moving the mouse in and out fades it.
+		BackgroundColor3 = scope:Tween(
+			scope:Computed(function(use)
+				return if use(hovered) then hover else normal
+			end),
+			HOVER
+		),
 		Font = Enum.Font.GothamMedium,
 		Text = props.text,
 		TextColor3 = COLORS.text,
@@ -148,12 +202,8 @@ end
 -- When the Computed runs again, Fable destroys what the previous run made in `inner`,
 -- so nothing leaks. Returning nil means "nothing to show".
 --
--- `hasDetails` says whether the panel exists; the window uses it to hide the empty slot so
--- the window shrinks instead of keeping room for a panel that is not there.
-local hasDetails = scope:Computed(function(use)
-	return use(count) >= 5
-end)
-
+-- `hasDetails` (section 3) says whether the panel exists; the window uses it to hide the empty
+-- slot so the window shrinks instead of keeping room for a panel that is not there.
 local details = scope:Computed(function(use, inner): Instance?
 	local n = use(count)
 	if n < 5 then
@@ -163,11 +213,17 @@ local details = scope:Computed(function(use, inner): Instance?
 	return inner:New "TextLabel" {
 		Size = UDim2.new(1, 0, 0, 44),
 		BackgroundColor3 = COLORS.card,
+		BackgroundTransparency = detailsFade, -- starts invisible, fades in
 		Font = Enum.Font.GothamMedium,
 		Text = `Nice, you counted up to {n}!`,
 		TextColor3 = COLORS.accentHover,
 		TextSize = 16,
-		[Fable.Children] = { inner:New "UICorner" { CornerRadius = UDim.new(0, 8) } },
+		TextTransparency = detailsFade,
+		[Fable.Children] = {
+			inner:New "UICorner" { CornerRadius = UDim.new(0, 8) },
+			-- The pop: this spring (section 3b) scales the panel up as it appears.
+			inner:New "UIScale" { Scale = detailsScale },
+		},
 	}
 end)
 
@@ -175,9 +231,13 @@ end)
 -- 6. The window
 --------------------------------------------------------------------------------
 -- Children can be an Instance, an array, a dictionary (the key becomes the Name),
--- or a state holding any of those. Sibling order is not managed by Fable, so the
--- layout uses explicit LayoutOrder values.
-local window = scope:New "Frame" {
+-- or a state holding any of those. Fable numbers the children of an array for you, so the
+-- children of an array get LayoutOrder = their position automatically (unless you set one).
+--
+-- The window is a CanvasGroup so that the whole thing (text, strokes, children) can fade as one with
+-- GroupTransparency. A CanvasGroup draws its content into an offscreen texture, which costs memory
+-- and can make text slightly blurry, so use one only where a group fade is really needed.
+local window = scope:New "CanvasGroup" {
 	Name = "Window",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.45),
@@ -186,7 +246,8 @@ local window = scope:New "Frame" {
 	Size = UDim2.fromOffset(440, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	BackgroundColor3 = COLORS.panel,
-	Visible = windowOpen, -- bound to the Value: change it and the window shows or hides
+	GroupTransparency = windowFade,
+	Visible = windowVisible,
 
 	[Fable.Children] = {
 		Corner(14),
@@ -201,16 +262,16 @@ local window = scope:New "Frame" {
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, 12),
 		},
+		-- Scales the whole window around its centre (the spring from section 3b).
+		scope:New "UIScale" { Scale = windowScale },
 
 		Label {
-			LayoutOrder = 1,
 			Size = UDim2.new(1, 0, 0, 28),
 			Font = Enum.Font.GothamBold,
 			Text = "Fable demo",
 			TextSize = 22,
 		},
 		Label {
-			LayoutOrder = 2,
 			Size = UDim2.new(1, 0, 0, 64),
 			Font = Enum.Font.GothamBold,
 			Text = countText, -- a Computed: the label updates by itself
@@ -218,7 +279,6 @@ local window = scope:New "Frame" {
 			TextXAlignment = Enum.TextXAlignment.Center,
 		},
 		Label {
-			LayoutOrder = 3,
 			Size = UDim2.new(1, 0, 0, 22),
 			Text = summaryText,
 			TextColor3 = COLORS.textMuted,
@@ -227,7 +287,6 @@ local window = scope:New "Frame" {
 
 		scope:New "Frame" {
 			Name = "Buttons",
-			LayoutOrder = 4,
 			Size = UDim2.new(1, 0, 0, 40),
 			BackgroundTransparency = 1,
 			[Fable.Children] = {
@@ -238,7 +297,6 @@ local window = scope:New "Frame" {
 				},
 				Button {
 					name = "Minus",
-					layoutOrder = 1,
 					text = "-1",
 					width = 120,
 					onClick = function()
@@ -247,7 +305,6 @@ local window = scope:New "Frame" {
 				},
 				Button {
 					name = "Plus",
-					layoutOrder = 2,
 					text = "+1",
 					width = 120,
 					accent = true,
@@ -257,7 +314,6 @@ local window = scope:New "Frame" {
 				},
 				Button {
 					name = "Reset",
-					layoutOrder = 3,
 					text = "Reset",
 					width = 120,
 					onClick = function()
@@ -271,7 +327,6 @@ local window = scope:New "Frame" {
 		-- Hidden (and so skipped by the layout) while there is nothing in it.
 		scope:New "Frame" {
 			Name = "Details",
-			LayoutOrder = 5,
 			Size = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
@@ -299,7 +354,6 @@ local launcher = scope:New "Frame" {
 		},
 		Button {
 			name = "Toggle",
-			layoutOrder = 1,
 			text = launcherText, -- text can be a state too
 			width = 200,
 			accent = true,
@@ -308,7 +362,6 @@ local launcher = scope:New "Frame" {
 			end,
 		},
 		Label {
-			LayoutOrder = 2,
 			Size = UDim2.fromOffset(200, 20),
 			Text = launcherHint,
 			TextColor3 = COLORS.textMuted,

@@ -58,6 +58,22 @@ export type Computed<T> = {
 }
 
 --[=[
+	A state that eases towards its goal. See `scope:Tween`.
+]=]
+export type Tween<T> = {
+	kind: string,
+	get: (self: Tween<T>) -> T,
+}
+
+--[=[
+	A state that follows its goal like a damped spring. See `scope:Spring`.
+]=]
+export type Spring<T> = {
+	kind: string,
+	get: (self: Spring<T>) -> T,
+}
+
+--[=[
 	Watches a state object and calls callbacks, deferred and batched, after it changes.
 ]=]
 export type Observer<T> = {
@@ -104,6 +120,28 @@ export type Scope = {
 		destroyed by Fable.
 	]=]
 	Hydrate: (self: Scope, instance: Instance) -> (props: PropertyTable) -> Instance,
+	--[=[
+		`scope:Tween(goal, info)`: a state that eases towards `goal` (a state or a plain value).
+		Only `Time`, `EasingStyle` and `EasingDirection` of the TweenInfo are used. Works with
+		number, UDim, UDim2, Vector2, Vector3, Color3 and CFrame.
+	]=]
+	Tween: (<T>(self: Scope, goal: StateObject<T>, info: UsedAs<TweenInfo>?) -> Tween<T>)
+		& (<T>(self: Scope, goal: T, info: UsedAs<TweenInfo>?) -> Tween<T>),
+	--[=[
+		`scope:Spring(goal, speed, damping)`: a state that follows `goal` like a damped spring
+		(defaults: speed 10, damping 1). Works with number, UDim, UDim2, Vector2, Vector3, Color3.
+	]=]
+	Spring: (<T>(
+		self: Scope,
+		goal: StateObject<T>,
+		speed: UsedAs<number>?,
+		damping: UsedAs<number>?
+	) -> Spring<T>) & (<T>(
+		self: Scope,
+		goal: T,
+		speed: UsedAs<number>?,
+		damping: UsedAs<number>?
+	) -> Spring<T>),
 	destroy: (self: Scope) -> (),
 }
 

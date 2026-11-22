@@ -1,6 +1,6 @@
 // Runs Luau files in the open Roblox Studio place through Studio's MCP proxy (StudioMCP).
 //
-//   node scripts/studio/mcp-client.mjs <file.luau> [<file.luau> ...]
+//   node scripts/studio/mcp-client.mjs [--datamodel Edit|Client|Server] <file.luau> [<file.luau> ...]
 //   node scripts/studio/mcp-client.mjs --tool <toolName> '<json arguments>'   (any Studio MCP tool;
 //       studio_id is filled in for you; "datamodel_type" defaults to Edit for execute_luau)
 //
@@ -14,6 +14,11 @@ import { readFileSync } from "node:fs";
 
 const BIN = process.env.STUDIO_MCP || "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP";
 const argv = process.argv.slice(2);
+let datamodel = "Edit";
+if (argv[0] === "--datamodel") {
+	datamodel = argv[1];
+	argv.splice(0, 2);
+}
 const toolMode = argv[0] === "--tool";
 const files = toolMode ? [] : argv;
 if (argv.length === 0 || (toolMode && argv.length < 2)) {
@@ -108,7 +113,7 @@ if (toolMode) {
 }
 for (const file of files) {
 	const code = readFileSync(file, "utf8");
-	const response = await callTool("execute_luau", { studio_id: studioId, datamodel_type: "Edit", code });
+	const response = await callTool("execute_luau", { studio_id: studioId, datamodel_type: datamodel, code });
 	if (response.result?.isError) failed = true;
 	console.log(textOf(response));
 }

@@ -33,6 +33,12 @@ local allowed: { [string]: { string } } = {
 	Children = { "Binding", "Debug", "Dependency" },
 	Hydrate = { "Binding", "Children", "Debug", "Defaults", "Dependency" },
 	New = { "Hydrate" },
+	-- Animation
+	Lerp = {},
+	ReducedMotion = {},
+	AnimationLoop = { "Debug", "Scheduler" },
+	Tween = { "AnimationLoop", "Debug", "Dependency", "Lerp", "ReducedMotion" },
+	Spring = { "AnimationLoop", "Debug", "Dependency", "Lerp", "ReducedMotion" },
 }
 
 local function readSource(module: Instance): string?
@@ -77,7 +83,7 @@ describe("Module layering", function()
 				checked += 1
 			end
 		end
-		expect(checked).toBe(16)
+		expect(checked).toBe(21)
 	end)
 
 	it("init may require anything, and nothing requires init", function()
