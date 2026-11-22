@@ -176,10 +176,30 @@ local function recompute(node: any)
 	-- Fast path: while the callback reads the same sources in the same order as last time
 	-- there is nothing to diff, so no bookkeeping tables are touched.
 	node._matching = true
+	-- A callback that declares a second parameter gets its own scope for this run. Whatever
+	-- it creates there is destroyed when the next successful run replaces it (or when the
+	-- Computed is destroyed), so recomputing never leaks.
+	local fresh = nil
+	if node._wantsScope then
+		fresh = node._owner:_inner(false)
+	end
 	Dependency.depth += 1
-	local ok, result = pcall(node._fn, node._use)
+	local ok, result = pcall(node._fn, node._use, fresh)
 	Dependency.depth -= 1
 	node._computing = false
+
+	if fresh ~= nil then
+		if ok then
+			local previous = node._inner
+			node._inner = fresh
+			if previous ~= nil then
+				previous:destroy()
+			end
+		else
+			-- Keep the previous value, and with it the things it owns.
+			fresh:destroy()
+		end
+	end
 
 	if ok then
 		if node._matching and node._newCount == node._count then

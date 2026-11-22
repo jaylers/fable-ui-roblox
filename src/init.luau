@@ -17,10 +17,16 @@
 	```
 ]=]
 
+local Children = require(script.Instances.Children)
 local Computed = require(script.Core.Computed)
 local Debug = require(script.Core.Debug)
 local Dependency = require(script.Core.Dependency)
+local Hydrate = require(script.Instances.Hydrate)
+local New = require(script.Instances.New)
 local Observer = require(script.Core.Observer)
+local OnChange = require(script.Instances.OnChange)
+local OnEvent = require(script.Instances.OnEvent)
+local Ref = require(script.Instances.Ref)
 local Scheduler = require(script.Core.Scheduler)
 local Scope = require(script.Core.Scope)
 local Types = require(script.Types)
@@ -34,11 +40,30 @@ export type Value<T> = Types.Value<T>
 export type Computed<T> = Types.Computed<T>
 export type Observer<T> = Types.Observer<T>
 export type Scope = Types.Scope
+export type SpecialKey = Types.SpecialKey
+export type PropertyTable = Types.PropertyTable
 
 local newScope = Scope.newFactory({
 	Value = Value.new,
 	Computed = Computed.new,
 	Observer = Observer.new,
+	New = New.new,
+	Hydrate = Hydrate.new,
+}, {
+	-- On a destroyed scope, New/Hydrate hand back an already-destroyed Instance (or, for
+	-- Hydrate, the Instance untouched) instead of nothing.
+	New = function(className: string)
+		return function(): Instance
+			local instance = Instance.new(className)
+			instance:Destroy()
+			return instance
+		end
+	end,
+	Hydrate = function(instance: Instance)
+		return function(): Instance
+			return instance
+		end
+	end,
 })
 
 local Fable = {
@@ -62,6 +87,29 @@ local Fable = {
 		inside a callback.
 	]=]
 	flush = Scheduler.flush :: () -> (),
+
+	--[=[
+		`[Fable.OnEvent "Activated"] = function() end` in a property table connects a handler
+		to an Instance event.
+	]=]
+	OnEvent = OnEvent :: (eventName: string) -> Types.SpecialKey,
+
+	--[=[
+		`[Fable.OnChange "AbsoluteSize"] = function(newValue) end` in a property table calls the
+		handler whenever the property changes.
+	]=]
+	OnChange = OnChange :: (propertyName: string) -> Types.SpecialKey,
+
+	--[=[
+		`[Fable.Ref] = someValue` in a property table stores the Instance in a Value.
+	]=]
+	Ref = Ref :: Types.SpecialKey,
+
+	--[=[
+		`[Fable.Children] = { ... }` in a property table parents children to the Instance. Accepts
+		an Instance, an array, a dictionary (key = Name) or a state object holding those.
+	]=]
+	Children = Children.key :: Types.SpecialKey,
 
 	--[=[
 		Turns extra diagnostics on or off (for example a warning when `get()` is called inside

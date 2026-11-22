@@ -53,11 +53,18 @@ function methods.destroy(self: any)
 	self._count = 0
 	self._fn = nil
 	self._use = nil
+	local inner = self._inner
+	self._inner = nil
+	self._owner = nil
+	if inner ~= nil then
+		inner:destroy()
+	end
 	self._state = CLEAN
 	Debug.markDead(self, deadMethods)
 end
 
-function Computed.new(scope: any, callback: (use: any) -> any): any
+function Computed.new(scope: any, callback: (use: any, scope: any) -> any): any
+	local parameterCount = debug.info(callback, "a") :: number
 	local object: any = setmetatable({
 		kind = "Computed",
 		_isState = true,
@@ -69,6 +76,9 @@ function Computed.new(scope: any, callback: (use: any) -> any): any
 		_computing = false,
 		_matching = false,
 		_fn = callback,
+		_wantsScope = parameterCount >= 2,
+		_owner = scope,
+		_inner = nil,
 		_sources = {},
 		_versions = {},
 		_count = 0,

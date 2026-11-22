@@ -24,6 +24,15 @@ local allowed: { [string]: { string } } = {
 	Value = { "Debug", "Dependency" },
 	Computed = { "Debug", "Dependency" },
 	Observer = { "Debug", "Dependency" },
+	-- Instances
+	Defaults = {},
+	OnEvent = {},
+	OnChange = {},
+	Ref = {},
+	Binding = { "Debug", "Dependency" },
+	Children = { "Binding", "Debug", "Dependency" },
+	Hydrate = { "Binding", "Children", "Debug", "Defaults", "Dependency" },
+	New = { "Hydrate" },
 }
 
 local function readSource(module: Instance): string?
@@ -68,7 +77,7 @@ describe("Module layering", function()
 				checked += 1
 			end
 		end
-		expect(checked).toBe(8)
+		expect(checked).toBe(16)
 	end)
 
 	it("init may require anything, and nothing requires init", function()

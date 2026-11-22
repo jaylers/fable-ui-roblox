@@ -16,6 +16,10 @@ local Debug = {
 		live = 0,
 		-- Number of times a deferred flush was scheduled.
 		defers = 0,
+		-- Live engine connections made by Fable (events, property-changed, Destroying).
+		connections = 0,
+		-- Number of times a bound property was written to an Instance after creation.
+		writes = 0,
 	},
 	warnHandler = nil :: ((message: string) -> ())?,
 }

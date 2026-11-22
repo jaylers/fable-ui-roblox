@@ -69,12 +69,41 @@ export type Observer<T> = {
 }
 
 --[=[
+	A key for a property table, created by `Fable.OnEvent`, `Fable.OnChange`, `Fable.Ref`
+	and `Fable.Children`.
+]=]
+export type SpecialKey = {
+	kind: string,
+	name: string?,
+}
+
+--[=[
+	What `scope:New` and `scope:Hydrate` accept: property names (values may be state objects),
+	and special keys such as `[Fable.OnEvent "Activated"]` or `[Fable.Children]`.
+]=]
+export type PropertyTable = { [any]: any }
+
+--[=[
 	Owns everything created through it. `destroy` cleans all of it up.
 ]=]
 export type Scope = {
 	Value: <T>(self: Scope, initial: T) -> Value<T>,
-	Computed: <T>(self: Scope, callback: (use: Use) -> T) -> Computed<T>,
+	--[=[
+		The callback may declare a second parameter, `scope`: a scope that belongs to this run.
+		It is destroyed when the next successful run replaces it, so Instances created there
+		do not leak when the Computed recomputes.
+	]=]
+	Computed: <T>(self: Scope, callback: (use: Use, scope: Scope) -> T) -> Computed<T>,
 	Observer: <T>(self: Scope, target: StateObject<T>) -> Observer<T>,
+	--[=[
+		`scope:New "Frame" { ... }` creates an Instance. It is destroyed with the scope.
+	]=]
+	New: (self: Scope, className: string) -> (props: PropertyTable) -> Instance,
+	--[=[
+		`scope:Hydrate(instance) { ... }` configures an existing Instance. It is never
+		destroyed by Fable.
+	]=]
+	Hydrate: (self: Scope, instance: Instance) -> (props: PropertyTable) -> Instance,
 	destroy: (self: Scope) -> (),
 }
 

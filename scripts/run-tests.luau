@@ -24,7 +24,8 @@ if not loaded then
 end
 
 local root = ReplicatedStorage.Tests
-local options = { verbose = true, ci = true }
+-- tests/engine needs the real Roblox engine (layout, input) and runs in Studio only.
+local options = { verbose = true, ci = true, testPathIgnorePatterns = { "engine" } }
 if process.args[1] then
 	options.testPathPattern = process.args[1]
 end

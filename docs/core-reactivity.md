@@ -23,7 +23,7 @@ scope:destroy()  -- cleans up everything above
 |---|---|
 | `Fable.scoped(): Scope` | Creates a scope. |
 | `scope:Value(initial)` | Writable state. `get()`, `set(v)`. |
-| `scope:Computed(function(use) ... end)` | Lazy, cached derived state. `get()`. |
+| `scope:Computed(function(use, scope) ... end)` | Lazy, cached derived state. `get()`. The optional second parameter is a scope that belongs to that run (see [instances](instances.md)). |
 | `scope:Observer(state)` | `:onChange(function(newValue, oldValue) ... end)` returns a disconnect function. |
 | `scope:destroy()` | Destroys everything created through the scope (reverse order). Safe to call twice. |
 | `Fable.peek(x)` | Reads a state without tracking it; plain values are returned unchanged. |

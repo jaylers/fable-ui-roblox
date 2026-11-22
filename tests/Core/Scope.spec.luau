@@ -164,4 +164,53 @@ describe("Scope", function()
 		value:get()
 		expect(string.sub(warnings[1] :: string, 1, 8)).toBe("[Fable] ")
 	end)
+
+	it("child scopes remove themselves from the parent, keeping cleanup order", function()
+		local log: { string } = {}
+		local factory = ScopeModule.newFactory({
+			Thing = function(owner: any, name: string)
+				local object = {
+					destroy = function()
+						table.insert(log, name)
+					end,
+				}
+				table.insert(owner, object)
+				return object
+			end,
+		})
+		local parent: any = factory()
+		parent:Thing("first")
+		local children: { any } = {}
+		for i = 1, 100 do
+			local child = parent:_inner(true)
+			child:Thing(`child{i}`)
+			children[i] = child
+		end
+		-- Destroy 80 of the 100 children on their own: enough holes to trigger compaction.
+		for i = 1, 100 do
+			if i % 5 ~= 0 then
+				children[i]:destroy()
+			end
+		end
+		expect(#parent < 101).toBe(true)
+		log = {}
+		parent:Thing("last")
+		parent:destroy()
+		-- Survivors (every 5th) are destroyed in reverse creation order, between "last" and "first".
+		local expected = { "last" }
+		for i = 100, 1, -5 do
+			table.insert(expected, `child{i}`)
+		end
+		table.insert(expected, "first")
+		expect(log).toEqual(expected)
+	end)
+
+	it("a child scope destroyed first does not break its parent's destroy", function()
+		local factory = ScopeModule.newFactory({})
+		local parent: any = factory()
+		local child = parent:_inner(true)
+		child:destroy()
+		parent:destroy()
+		expect(#warnings).toBe(0)
+	end)
 end)

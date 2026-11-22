@@ -186,6 +186,56 @@ function Loader.create()
 		return self:IsA(className)
 	end)
 
+	-- Fake engine signals. Lune's Instances have no events at all, so the pieces Fable relies on
+	-- are provided here: Instance.Destroying, GetPropertyChangedSignal, BindableEvent.Event/Fire
+	-- and a few GuiButton events. They are real signal objects (Connect/Disconnect) with an extra
+	-- `Fire` that tests use to simulate the engine; `typeof` reports them as "RBXScriptSignal".
+	-- Lune cannot hook Instance:Destroy() or property writes, so the engine never fires them by
+	-- itself here: tests/helpers.luau fires them where a real engine would.
+	local signalStore = setmetatable({}, { __mode = "k" })
+	local fakeSignals = setmetatable({}, { __mode = "k" })
+
+	local function getSignal(instance, key)
+		local perInstance = signalStore[instance]
+		if perInstance == nil then
+			perInstance = {}
+			signalStore[instance] = perInstance
+		end
+		local signal = perInstance[key]
+		if signal == nil then
+			signal = newSignal()
+			perInstance[key] = signal
+			fakeSignals[signal] = true
+		end
+		return signal
+	end
+
+	roblox.implementProperty("Instance", "Destroying", function(self)
+		return getSignal(self, "Destroying")
+	end)
+	roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(self, name)
+		return getSignal(self, "changed:" .. name)
+	end)
+	roblox.implementProperty("BindableEvent", "Event", function(self)
+		return getSignal(self, "Event")
+	end)
+	roblox.implementMethod("BindableEvent", "Fire", function(self, ...)
+		getSignal(self, "Event"):Fire(...)
+	end)
+	for _, eventName in { "Activated", "MouseButton1Click", "MouseButton1Down", "MouseButton1Up" } do
+		roblox.implementProperty("GuiButton", eventName, function(self)
+			return getSignal(self, eventName)
+		end)
+	end
+
+	local realTypeof = typeof
+	baseEnv.typeof = function(value)
+		if fakeSignals[value] ~= nil then
+			return "RBXScriptSignal"
+		end
+		return realTypeof(value)
+	end
+
 	-- 3. Module loader ------------------------------------------------------------------
 	local cache = {}
 
