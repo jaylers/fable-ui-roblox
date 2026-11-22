@@ -20,7 +20,7 @@ local SLOTS = 500
 local CHANGED_PER_FRAME = 50
 local CYCLE = 12
 local STEP = CYCLE / 4
-local PROBE = 120
+local PROBE = 60
 
 local NAMES = { "Sword", "Shield", "Potion", "Arrow", "Gem", "Scroll", "Key", "Ore" }
 
@@ -189,7 +189,7 @@ function Soak.start(env, seconds)
 		local function probe()
 			state.paused = true
 			env.wait(1)
-			local kb = env.harness.retainedKB(env.wait, 6, clock)
+			local kb = env.harness.retainedKB(env.wait, 14, clock)
 			table.insert(state.retained, { t = clock() - state.startedAt, kb = kb })
 			state.paused = false
 		end

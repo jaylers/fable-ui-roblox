@@ -23,7 +23,7 @@ against a hand-written equivalent) more than the microseconds. Everything here c
 | A list of 500 items: add, remove, reorder, change | **1.0x to 1.48x** of a hand-written loop (add 500: 1.40x, remove 250: 1.48x, add / remove / swap one item: 0.85x to 1.02x, reverse: 1.00x, change all: 1.06x) |
 | 200 Tweens/Springs | **one scope per frame** in the MicroProfiler (a hand-written version has 200); the loop costs 0.17 ms per frame for the 200 (section 3.3) |
 | Build and destroy a UI (35 Instances, bindings, events, a ForEach, a running Tween and Spring) 1,000 times | 0.57 ms each; **no Fable object, link or connection left behind; memory flat** after the first 250 rounds (section 3.4) |
-| Soak: 500 slots changing every frame for 10 minutes with list and panel churn | counters identical in all 50 cycles and zero after destroy; the memory-slope criterion is **not demonstrated** (+155 KB per minute, but the probes are noisier than the limit), see section 3.5 |
+| Soak: 500 slots changing every frame for 30 minutes with list and panel churn | counters identical in every cycle and zero after destroy; retained memory **+3.9 KB per minute** (limit 50), see section 3.5 |
 
 ## 2. Where the time goes in one update
 
@@ -39,8 +39,8 @@ The price of a Fable property update is fixed, so it shows most when the engine 
 | Fable: set + queue + flush + bound write (everything) | 750 |
 
 So a Fable update is about 2.3x a raw write when the write is one cheap engine call, and about 1.0x when the write
-is expensive (a `Text` change costs 16 microseconds, because the engine lays the text out). The extra 0.4
-microseconds buy the dependency graph (no glitches, a Computed recomputed once), the equality checks, the
+is expensive (a `Text` change costs 16 microseconds, because the engine lays the text out). The extra 0.43
+microseconds (the real difference between 2.3x and 1.0x: under half a microsecond) buy the dependency graph (no glitches, a Computed recomputed once), the equality checks, the
 batching and the safe error handling. Removing them to approach the minimal pipeline would give up exactly those.
 At 3,000 slot updates per second (the stress demo) the whole cost is about 1.3 ms of a second.
 
@@ -114,7 +114,7 @@ values that did not change.
 
 At 60 frames per second the loop for 200 animations is about 1% of a frame. The MicroProfiler numbers were taken with
 Studio drawing at 15 frames per second (the window was not in front): the counts per frame are valid, and the time
-per frame is CPU time; rerun with the window in front for the final figure (`ProfileRunner`, section 7). The
+per frame is CPU time; the rerun for the final figure could not be done (Studio was not rendering when it was tried, and `ProfileRunner` refuses to report then); run `ProfileRunner` (section 7) with the Studio window in front to replace it. The
 hand-written comparison does less work per animation (no easing, no flush), so it is a reminder of what one
 connection per animation costs in structure, not a speed claim.
 
@@ -131,28 +131,28 @@ labels, a Tween and a Spring that are running when it is destroyed.
 
 The first 250 rounds add 194 KB (caches and growth of internal tables, once); the next 750 add 3 KB.
 
-### 3.5 Soak test: 10 minutes
+### 3.5 Soak test: 30 minutes
 
 A 500-slot list (`ForEach`, 4 Instances per slot pair) in which 50 slots change **every frame**, plus a churn that
 repeats every 12 seconds (reverse the list, add 10 slots, remove 10, destroy and rebuild a panel with bindings, an
-event, a `ForEach` and a running Tween and Spring). Memory is probed every 2 minutes with the updates paused and garbage
-driving the collector (the lowest count seen).
+event, a `ForEach` and a running Tween and Spring). Run in a fresh Play session with nothing else loaded. Memory is
+probed every minute with the updates paused and garbage driving the collector for 14 seconds (the lowest count seen).
 
 | Check | Result |
 |---|---|
 | Fable counters at the end of each 12-second cycle (edges / live / connections) | **2030 / 2546 / 1516 in every cycle**, and the Instance count 1515 in every cycle |
 | After destroying everything | **0** Instances, **0** edges, **0** live objects, **0** connections left |
-| Retained memory at the probes (KB) | 17,665 / 17,653 / 16,876 / 17,713 / 18,477 / 18,404 |
-| Slope of the retained memory (criterion: under 50 KB per minute) | **+155 KB per minute: does not meet the criterion as written** |
+| Retained memory at the 31 probes | between 11,772 and 12,038 KB (11,811 KB at 0.3 min, 12,038 KB at 30.3 min) |
+| Slope of the retained memory (criterion: under 50 KB per minute) | **+3.9 KB per minute: meets the criterion** |
 
-**Honest reading.** The probes move by about +-800 KB from one to the next (a probe at 4 minutes is 800 KB *below* the
-first one), which is larger than the 500 KB that 50 KB per minute makes over ten minutes, so this estimator cannot
-settle the criterion either way; and `collectgarbage("count")` is the only memory call a Roblox script has (it cannot
-force a collection). What the data does show: nothing Fable owns grows (the counters are the same in all 50 cycles and
-fall to zero), and an earlier ten-minute run of the same test, before the leak of section 5 was fixed and in a session
-with fewer modules loaded, measured +19.6 and +31.8 KB per minute with probes within 250 KB of each other. A decisive
-run needs a quieter estimator (a Play session with nothing else loaded, a longer run, probes that allocate until two
-collection cycles have passed); this is left as follow-up work rather than reported as a pass.
+The raw memory a user sees in the Studio memory counter swings between 12 and 18 MB (the collector's sawtooth); the
+retained estimate is the steady part under it. `collectgarbage("count")` is the only memory call a Roblox script has,
+so the estimate is the lowest count seen while garbage drives the collector, not a forced full collection. The probe
+noise is now about 100 KB, small enough against the 1,500 KB that 50 KB per minute allows over 30 minutes.
+
+History: a first 10-minute run (probes every 2 minutes, 6-second windows) was too noisy to decide (+155 KB per minute with
+probes moving by 800 KB), which is why the probe was changed; it is not a different result of the code, the counters were
+identical then too. A run before the leak of section 5 was fixed measured +19.6 and +31.8 KB per minute.
 
 ## 4. Decisions that were deferred to Milestone 7
 
@@ -194,7 +194,7 @@ return require(game.ReplicatedStorage.Benchmarks.CoreRunner)("churn")
 return require(game.ReplicatedStorage.Benchmarks.ListRunner)(500, 15, nil, "remove 250")
 return require(game.ReplicatedStorage.Benchmarks.DecisionsRunner)("pcall")   -- "granularity", "getvalue", "chain"
 return require(game.ReplicatedStorage.Benchmarks.ProfileRunner)(200)
-require(game.ReplicatedStorage.Benchmarks.SoakRunner)("start", 600)           -- then "status" every few minutes
+require(game.ReplicatedStorage.Benchmarks.SoakRunner)("start", 1800)          -- then "status" every few minutes
 ```
 
 On Lune: `lune run scripts/bench`.
