@@ -17,18 +17,12 @@
 				"$path": "examples"
 			}
 		},
-		"ServerScriptService": {
-			"$className": "ServerScriptService",
-			"RunTests": {
-				"$path": "studio/RunTests.server.luau"
-			}
-		},
 		"StarterPlayer": {
 			"$className": "StarterPlayer",
 			"StarterPlayerScripts": {
 				"$className": "StarterPlayerScripts",
-				"RunTestsClient": {
-					"$path": "studio/RunTests.client.luau"
+				"FableBasicDemo": {
+					"$path": "examples/basic-demo.client.luau"
 				}
 			}
 		}

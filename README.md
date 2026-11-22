@@ -26,16 +26,15 @@ curl -sSfLO https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/script
 ## Checks
 
 ```bash
-stylua --check src tests studio scripts
-selene src tests studio scripts
-luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src tests studio
+stylua --check src tests scripts examples
+selene src tests scripts examples
+luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src tests examples
 ```
 
 ## Tests
 
 - Reactive core: `lune run scripts/run-tests`
 - Core micro-benchmarks (Lune): `lune run scripts/bench`
-- Everything, in the real engine: `scripts/studio/run-tests.sh` runs the whole suite inside the open
-  Studio place through Studio's MCP server (open a throwaway place, enable the MCP server in
-  Assistant Settings > MCP Servers). It copies Fable and the tests into that place's ReplicatedStorage.
-  Details: `docs/testing.md`.
+- Everything, in the real engine: sync the code into a throwaway Studio place with Rojo
+  (`rojo serve dev.project.json` + the Rojo plugin) and run `scripts/studio/run-tests.luau` with the
+  Roblox_Studio MCP tool `execute_luau`. Details: `docs/testing.md`.

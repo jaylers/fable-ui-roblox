@@ -1,4 +1,9 @@
--- Runs the Jest-Lua suite inside Studio (Edit datamodel) and returns a compact summary.
+-- Runs the Jest-Lua suite inside Studio and returns a compact summary ending in
+-- "RESULT: PASSED" or "RESULT: FAILED".
+--
+-- Meant to be sent to Studio with the Roblox_Studio MCP tool `execute_luau` (datamodel_type "Edit",
+-- or "Client" during a Play session). The code reaches the place through Rojo (`rojo serve
+-- dev.project.json` plus the Rojo plugin); see docs/testing.md.
 local RS = game:GetService("ReplicatedStorage")
 local Jest = require(RS.DevPackages.Jest)
 local root = RS.Tests

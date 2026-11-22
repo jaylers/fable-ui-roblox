@@ -2,8 +2,8 @@
 --[=[
 	Engine-only animation tests: they use the engine's real frame signal, real time and the real
 	GuiService, so they cannot run on Lune (the Lune runner skips tests/engine). Run them with
-	`scripts/studio/run-tests.sh` (Edit mode: RenderStepped fires at a reduced rate) or with
-	`scripts/studio/run-tests.sh --play` (real frame rate).
+	the Studio flow in docs/testing.md: in the Edit datamodel RenderStepped fires at a reduced rate,
+	in a Play session (Client datamodel) it runs at the real frame rate.
 ]=]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

@@ -2,30 +2,55 @@
 
 Two runners execute the same Jest-Lua suites:
 
-| Runner | Command | What it covers |
+| Runner | How | What it covers |
 |---|---|---|
-| Lune | `lune run scripts/run-tests` | Everything that does not need the engine. Fast, works in CI. Lune has no Instance events, so `scripts/lib/loader.luau` provides fake signals (`Destroying`, `GetPropertyChangedSignal`, `BindableEvent.Event`, GuiButton events); `tests/helpers.luau` fires them where the real engine would. |
-| Studio | `scripts/studio/run-tests.sh` | The same suites in the real engine (real signals, real property defaults), plus anything under `tests/engine/` that Lune cannot run. |
+| Lune | `lune run scripts/run-tests` | Everything that does not need the engine. Fast, works in CI. Lune has no Instance events, so `scripts/lib/loader.luau` provides fake signals (`Destroying`, `GetPropertyChangedSignal`, `BindableEvent.Event`, GuiButton events) and fake `TweenService` / `TweenInfo` / `GuiService`; `tests/helpers.luau` fires the signals where the real engine would. |
+| Studio | Rojo + the Roblox_Studio MCP tools (below) | The same suites in the real engine (real signals, real property defaults), plus everything under `tests/engine/`, which Lune cannot run. |
 
-## Running the Studio suite
+## Running the suite in Studio
 
-Prerequisites: Studio running with a **throwaway** place open, "Enable Studio as MCP server" turned on
-(Assistant Settings > MCP Servers), and `rojo`, `python3`, `node` available.
+The code gets into Studio through **Rojo**, and the tests are run with the official **Roblox_Studio MCP**
+tools (`execute_luau`, `start_stop_play`). Nothing else talks to Studio, and no place setting is changed
+(`HttpService.HttpEnabled` is not touched).
+
+### One-time setup
+
+1. **Rojo plugin:** see "Installing the Rojo plugin" below.
+2. **Studio MCP server:** in Studio, Assistant Settings > MCP Servers > turn on "Enable Studio as MCP server"
+   and connect Claude Code (quick connect, or add the `StudioMCP` binary as a user-scope MCP server).
+
+### Every session
+
+1. Open a **throwaway place** in Studio. Rojo writes into it (it does not save it).
+2. In the project folder run `rojo serve dev.project.json` and leave it running.
+3. In Studio, Plugins tab > Rojo > **Connect**, and accept the initial sync. From then on, saving a file in
+   the repository updates the place within a moment.
+4. In a Claude Code **CLI** session that has the Roblox_Studio MCP server, ask for the Studio tests. The agent
+   sends the contents of these files with `execute_luau`:
+   * `scripts/studio/check-sync.luau`: must end with `SYNC: READY`;
+   * `scripts/studio/run-tests.luau` (Edit datamodel): ends with `RESULT: PASSED` or lists the failures.
+5. For real frame rates, the same in a Play session: `start_stop_play` with `is_start: true`, wait a few
+   seconds, send `scripts/studio/run-tests.luau` with `datamodel_type: "Client"`, then `start_stop_play`
+   with `is_start: false`. In Edit mode `RenderStepped` fires at a reduced rate (about 15 times a second
+   when measured); in Play it runs at the real frame rate.
+
+What Rojo puts into the place (`dev.project.json`): `ReplicatedStorage.Fable`, `DevPackages` (Jest-Lua),
+`Tests`, `Examples`, and the demo as a LocalScript `FableBasicDemo` in `StarterPlayer.StarterPlayerScripts`.
+The demo also runs during Play sessions; it is idle unless clicked and does not affect the tests. Remove its
+entry from `dev.project.json` if you do not want it.
+
+### Installing the Rojo plugin
+
+The plugin must match the Rojo version in `rokit.toml` (7.7.1). The simplest way is Rojo itself:
 
 ```bash
-scripts/studio/run-tests.sh                    # Fable + tests are refreshed on every run
-scripts/studio/run-tests.sh --refresh-packages # also re-copy the Jest-Lua packages
-scripts/studio/run-tests.sh --play             # also run the suite in a Play session (Client datamodel)
+rojo plugin install      # copies the matching plugin into Studio's plugins folder
 ```
 
-`--play` starts a Play session in Studio (and stops it afterwards). In Edit mode `RenderStepped` fires
-at a reduced rate (about 15 times a second when measured), so use `--play` to see real frame rates.
-
-The script builds a JSON bundle of every script, serves it on `127.0.0.1`, and runs
-`scripts/studio/install.luau` and `scripts/studio/run-tests.luau` in the place through Studio's
-MCP `execute_luau` tool (`scripts/studio/mcp-client.mjs`, a small stand-alone MCP client).
-`HttpService.HttpEnabled` is switched on only while the files are fetched and restored afterwards.
-The place is not saved or published by the script.
+Restart Studio (or reopen the place) and a **Rojo** button appears in the Plugins tab. Studio may ask once whether
+to allow the plugin to make HTTP requests (it talks to `rojo serve` on `localhost`); that is a permission for the
+plugin, not a setting of the place. The alternative is the Rojo plugin on the Creator Store, but then the plugin
+version may not match the CLI. `rojo plugin uninstall` removes it.
 
 ## Writing tests that run in both
 
@@ -33,8 +58,8 @@ The place is not saved or published by the script.
   handlers run after the current thread yields. Use `helpers.settle()` / `helpers.destroy(...)`
   (both yield once) before asserting on their effects. On Lune the fake signals fire synchronously,
   which the extra yield does not disturb.
-* Compare datatypes (`Color3`, `UDim2`, ...) with `==`, not `toBe`.
 * Animation tests drive time themselves with `AnimationLoop.step(dt)` so they are deterministic;
   tests that need real frames and real time live in `tests/engine/`.
+* Compare datatypes (`Color3`, `UDim2`, ...) with `==`, not `toBe`.
 * Some properties cannot be read on Lune (for example `TextLabel.Font`); keep those checks in
   `tests/engine/`.
