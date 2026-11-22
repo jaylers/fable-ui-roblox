@@ -84,6 +84,6 @@ leaves room for a virtual ForEach later without changing the API. Revisit if the
   warning appears when `use` is called on a state in the callback body or when an item's value changes and
   nothing reads it.
 * An array's keys are its positions (A1 + "same key = same item").
-* Inside an array of children, a ForEach numbers from its position; later siblings are numbered when
-  the list is first built, so a ForEach should be the last entry (documented in `docs/lists.md`).
+* Inside an array of children, a ForEach gets a block of numbers per slot (`slot * 100000 + n`), only for
+  arrays that contain something dynamic (option B, chosen by the owner after M5), so it can sit anywhere.
 * `scope:ForEach` is typed with `any` for items and the callback (see `docs/known-issues.md`).

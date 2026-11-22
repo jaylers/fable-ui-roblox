@@ -58,15 +58,18 @@ inventory:set({ ... }) -- adds, removes and updates only what changed
 
 ## LayoutOrder
 
-Items from an **array** get an automatic `LayoutOrder` (see [instances](instances.md)): the first item
-gets 1 (or the next position, if the ForEach sits in an array with other children), and so on.
+Items from an **array** get an automatic `LayoutOrder` (see [instances](instances.md)).
 
+* Alone in `[Fable.Children]` (or in a container of its own), the items are numbered 1, 2, 3, ...
+* **Anywhere in an array of children, put it where you want.** A ForEach in an array gets a block of
+  numbers of its own (`slot * 100000 + 1`, `+ 2`, ...), so entries before and after it keep their order
+  when the list grows or shrinks.
 * If the callback returns an array, its entries are numbered consecutively; every entry counts, also
-  ones that are not GuiObjects (a `UICorner` uses a position).
+  ones that are not GuiObjects (a `UICorner` uses a number).
 * A `LayoutOrder` the item set itself (`New`/`Hydrate`) always wins.
 * New items are numbered after the existing ones, and removing items from the end frees their numbers.
-* **Put the ForEach last in an array of children, or alone.** Entries written after it are numbered when
-  the list is first built; if the list grows later, its new items can get the same numbers as those entries.
+* Limit: one ForEach in an array slot can number up to 99,999 LayoutOrders; beyond that it warns once
+  (give such a list a container of its own).
 
 ## Errors and edge cases
 

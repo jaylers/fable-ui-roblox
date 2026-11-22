@@ -85,8 +85,16 @@ Children that come from an **array** get `LayoutOrder` = their position in it (1
 * **Your own `LayoutOrder` always wins.** Fable remembers when you pass `LayoutOrder` (a plain value or a
   state, including `0`) to `New`/`Hydrate` and never touches that Instance.
 * If the array comes from a state, the numbers are redone when the array changes (only for children
-  Fable numbered). A state *inside* an array gives its children the number of its slot (several
-  children of one slot share it).
+  Fable numbered).
+* **Arrays that contain something dynamic get a block of numbers per slot.** If an array (nested arrays
+  included) holds a state or a [`ForEach`](lists.md), the entry in slot `n` is numbered `n * 100000`
+  and what a dynamic entry makes is numbered `n * 100000 + 1`, `+ 2`, ... So a list can grow or shrink
+  anywhere in the array without colliding with its neighbours, and several children of one state stay in
+  order between the entries around it. An array of plain Instances keeps the simple numbers 1, 2, 3.
+  Limits: at most 99,999 items in one slot, and the numbers are clamped to the `int32` range of
+  `LayoutOrder` (about 21,000 slots); going over warns once.
+* A `LayoutOrder` you set yourself is never changed, but remember it sorts among these numbers: in an
+  array with a state, `LayoutOrder = 2` sorts before every automatic child (which start at 100000).
 * Dictionaries (key = Name) and a single child get no automatic number.
 * If something else changes an Instance's `LayoutOrder` after Fable set it, Fable stops managing that
   Instance.

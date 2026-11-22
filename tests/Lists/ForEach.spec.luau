@@ -296,21 +296,65 @@ describe("scope:ForEach and LayoutOrder", function()
 		scope:destroy()
 	end)
 
-	it("continues the numbering after siblings in an array", function()
+	it(
+		"gives a ForEach in an array a block of numbers, so siblings on both sides never collide",
+		function()
+			local scope = Fable.scoped()
+			local items = scope:Value({ "a", "b" })
+			local header = scope:New "TextLabel" { Text = "header" }
+			local footer = scope:New "TextLabel" { Text = "footer" }
+			local children = { header, scope:ForEach(items, labelFor()) :: any, footer }
+			local container = scope:New "Frame" { [Fable.Children] = children }
+			expect(order(header)).toBe(100000)
+			expect(order(footer)).toBe(300000)
+			local function listOrders()
+				local orders = {}
+				for _, child in container:GetChildren() do
+					if child ~= header and child ~= footer then
+						table.insert(orders, order(child))
+					end
+				end
+				table.sort(orders)
+				return orders
+			end
+			expect(listOrders()).toEqual({ 200001, 200002 })
+
+			-- The list grows: its numbers stay between header and footer.
+			items:set({ "a", "b", "c", "d", "e" })
+			Fable.flush()
+			expect(listOrders()).toEqual({ 200001, 200002, 200003, 200004, 200005 })
+			expect(order(header) < 200001 and 200005 < order(footer)).toBe(true)
+			scope:destroy()
+		end
+	)
+
+	it("numbers a ForEach that is alone in Children from 1, as before", function()
 		local scope = Fable.scoped()
-		local items = scope:Value({ "a", "b" })
-		local header = scope:New "TextLabel" { Text = "header" }
-		local children = { header, scope:ForEach(items, labelFor()) :: any }
-		local container = scope:New "Frame" { [Fable.Children] = children }
-		expect(order(header)).toBe(1)
+		local container = scope:New "Frame" {
+			[Fable.Children] = scope:ForEach({ "a", "b" }, labelFor()),
+		}
 		local orders = {}
 		for _, child in container:GetChildren() do
-			if child ~= header then
-				table.insert(orders, order(child))
-			end
+			table.insert(orders, order(child))
 		end
 		table.sort(orders)
-		expect(orders).toEqual({ 2, 3 })
+		expect(orders).toEqual({ 1, 2 })
+		scope:destroy()
+	end)
+
+	it("warns when a ForEach outgrows the block of numbers it was given", function()
+		local scope = Fable.scoped()
+		local each: any = scope:ForEach({ "a", "b", "c", "d", "e" }, labelFor())
+		local host = scope:New "Frame" {}
+		-- The hook as Children calls it for an array slot: first number 1, last number 3.
+		each:_attachChildren((scope :: any):_inner(true), host, 1, 3)
+		local found = false
+		for _, message in warnings do
+			if string.find(message, "overlap", 1, true) then
+				found = true
+			end
+		end
+		expect(found).toBe(true)
 		scope:destroy()
 	end)
 

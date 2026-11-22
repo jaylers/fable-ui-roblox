@@ -134,7 +134,7 @@ describe("automatic LayoutOrder in Fable.Children", function()
 		scope:destroy()
 	end)
 
-	it("gives a state inside an array the number of its slot", function()
+	it("gives an array with a state a block of numbers per slot", function()
 		local scope = Fable.scoped()
 		local first = scope:New "Frame" {}
 		local last = scope:New "Frame" {}
@@ -143,8 +143,59 @@ describe("automatic LayoutOrder in Fable.Children", function()
 		scope:New "Frame" { [Fable.Children] = list(first, slot, last) }
 		slot:set(shown)
 		Fable.flush()
-		expect({ order(first), order(shown), order(last) }).toEqual({ 1, 2, 3 })
+		expect({ order(first), order(shown), order(last) }).toEqual({ 100000, 200000, 300000 })
 		scope:destroy()
+	end)
+
+	it("orders several children of one state inside their slot, between the neighbours", function()
+		local scope = Fable.scoped()
+		local first = scope:New "Frame" {}
+		local last = scope:New "Frame" {}
+		local a = scope:New "Frame" {}
+		local b = scope:New "Frame" {}
+		local c = scope:New "Frame" {}
+		local group = scope:Value({ a, b } :: { Instance })
+		scope:New "Frame" { [Fable.Children] = list(first, group, last) }
+		expect({ order(a), order(b) }).toEqual({ 200001, 200002 })
+		group:set({ a, b, c })
+		Fable.flush()
+		expect(order(c)).toBe(200003)
+		expect(order(first) < order(a) and order(c) < order(last)).toBe(true)
+		scope:destroy()
+	end)
+
+	it("keeps plain numbering (1, 2, 3) for an array without anything dynamic", function()
+		local scope = Fable.scoped()
+		local a = scope:New "Frame" {}
+		local b = scope:New "Frame" {}
+		scope:New "Frame" { [Fable.Children] = list(a, list(b)) }
+		expect({ order(a), order(b) }).toEqual({ 1, 2 })
+		scope:destroy()
+	end)
+
+	it(
+		"decides per array: a dictionary entry that holds a dynamic array does not change its parent",
+		function()
+			local scope = Fable.scoped()
+			local a = scope:New "Frame" {}
+			local x = scope:New "Frame" {}
+			local state = scope:Value(nil :: Instance?)
+			scope:New "Frame" {
+				[Fable.Children] = {
+					a,
+					Panel = scope:New "Frame" { [Fable.Children] = list(x, state) },
+				},
+			}
+			expect(order(a)).toBe(1)
+			expect(order(x)).toBe(100000)
+			scope:destroy()
+		end
+	)
+
+	it("keeps the block numbers inside LayoutOrder's int32 range", function()
+		local Children = require(ReplicatedStorage.Fable.Instances.Children)
+		expect(Children.slotOrder(3, 2)).toBe(300002)
+		expect(Children.slotOrder(30000, 5)).toBe(2147483647)
 	end)
 
 	it("stops managing an Instance whose LayoutOrder someone changed afterwards", function()

@@ -23,6 +23,7 @@
 	  re-run the callback and recreate the item). Read states reactively inside `scope:Computed` or bind
 	  them to a property. With `Fable.setDebug(true)` a warning tells you when `use` is used in the callback.
 	* Items from an array get an automatic `LayoutOrder` (see Children.luau); a dictionary's items get none.
+	  In an array of children, the ForEach gets a block of numbers of its own (slot * 100000 + n).
 
 	ForEach plugs into `Fable.Children` through its `_attachChildren` hook; it does nothing until it is
 	attached to an Instance.
@@ -54,7 +55,9 @@ type List = {
 	stamp: number,
 	startOrder: number,
 	nextOrder: number,
+	limit: number?, -- the highest LayoutOrder this list may use (nil: no limit)
 	warnedUnread: boolean,
+	warnedLimit: boolean,
 }
 
 local EMPTY = table.freeze({})
@@ -80,7 +83,7 @@ local function create(list: List, key: any, value: any, position: number?): Entr
 	local entry: Entry = { scope = itemScope, value = state, count = 0, seen = list.stamp }
 	local ok, err = pcall(function()
 		local result = list.callback(useOnce, itemScope, key, state)
-		local nextPosition = Children.attach(itemScope, list.parent, result, position)
+		local nextPosition = Children.attach(itemScope, list.parent, result, position, false)
 		if position then
 			entry.count = nextPosition - position
 		end
@@ -180,6 +183,13 @@ local function sync(list: List, data: any)
 			local entry = create(list, i, data[i], list.nextOrder)
 			items[i] = entry
 			list.nextOrder += entry.count
+			if list.limit and list.nextOrder - 1 > list.limit and not list.warnedLimit then
+				list.warnedLimit = true
+				Debug.warn(
+					`A ForEach in an array slot has more than {Children.SLOT_STRIDE - 1} LayoutOrder numbers: `
+						.. "its numbers now overlap with the next slot's. Put it in its own container."
+				)
+			end
 		end
 		for i = old, size + 1, -1 do
 			local entry = items[i]
@@ -228,10 +238,16 @@ local deadMethods = {
 
 --[=[
 	Internal. The hook `Fable.Children` calls to attach this ForEach to `parent`. `inner` owns what
-	the items create. `position` is the first array position it may number from (nil: start at 1).
+	the items create. `position` is the first LayoutOrder it may use (nil: start at 1); `limit` is the last one it may use (nil: no limit).
 	Returns how many positions the items use.
 ]=]
-function methods._attachChildren(self: any, inner: any, parent: Instance, position: number?): number
+function methods._attachChildren(
+	self: any,
+	inner: any,
+	parent: Instance,
+	position: number?,
+	limit: number?
+): number
 	local startOrder = position or 1
 	local list: List = {
 		inner = inner,
@@ -244,7 +260,9 @@ function methods._attachChildren(self: any, inner: any, parent: Instance, positi
 		stamp = 0,
 		startOrder = startOrder,
 		nextOrder = startOrder,
+		limit = limit,
 		warnedUnread = false,
+		warnedLimit = false,
 	}
 	local source = self._items
 	if type(source) == "table" and source._isState then

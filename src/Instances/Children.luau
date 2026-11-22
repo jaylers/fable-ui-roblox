@@ -8,8 +8,8 @@
 	  * a state object (Value/Computed) holding any of the above: when it changes, new
 	    children are parented and children that disappeared are unparented (not destroyed;
 	    whoever created them owns them, see the `scope` parameter of Computed),
-	  * an object with an `_attachChildren(self, inner, parent, position?)` method (used by ForEach); it
-	    returns how many array positions it used.
+	  * an object with an `_attachChildren(self, inner, parent, firstOrder?, limit?)` method (used by ForEach);
+	    it numbers its items from `firstOrder` and returns how many numbers it used.
 
 	States may also appear inside arrays and dictionaries; each is reactive on its own.
 
@@ -33,6 +33,33 @@ local userOrdered: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) 
 -- Instances this module gave an automatic LayoutOrder -> the value it gave. If the Instance has a
 -- different value later, someone changed it and it is theirs from then on.
 local autoOrdered: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+-- An array that contains something dynamic (a state, a ForEach) gives each array slot its own block of
+-- numbers: slot * SLOT_STRIDE + n, so the dynamic parts can grow or shrink without ever colliding with
+-- their neighbours. LayoutOrder is an int32, so the numbers are clamped.
+local SLOT_STRIDE = 100000
+local MAX_ORDER = 2147483647
+
+local function slotOrder(slot: number, offset: number): number
+	local order = slot * SLOT_STRIDE + offset
+	if order > MAX_ORDER then
+		return MAX_ORDER
+	end
+	return order
+end
+
+local warnedStride = false
+
+local function warnStride()
+	if not warnedStride then
+		warnedStride = true
+		Debug.warn(
+			`More than {SLOT_STRIDE - 1} items in one array slot (or more than {MAX_ORDER // SLOT_STRIDE} slots): `
+				.. "their LayoutOrder numbers overlap with the next slot's. Split the list or set LayoutOrder yourself. "
+				.. "(This warning is shown once.)"
+		)
+	end
+end
 
 --[=[
 	Called by New/Hydrate when the property table contains `LayoutOrder` (plain value or state).
@@ -142,7 +169,15 @@ local function reconcile(binding: any, value: any)
 		nextSet[child] = true
 		local order = orders[index]
 		if slot then
-			assignOrder(child, slot)
+			if binding._strided then
+				local offset = if type(order) == "number" then order else 0
+				if offset >= SLOT_STRIDE then
+					warnStride()
+				end
+				assignOrder(child, slotOrder(slot, offset))
+			else
+				assignOrder(child, slot)
+			end
 		elseif order then
 			assignOrder(child, order :: number)
 		end
@@ -158,19 +193,45 @@ local function reconcile(binding: any, value: any)
 	binding._b = nextSet
 end
 
+-- True if an array (nested arrays included) holds a state or a ForEach-like hook. Only the array
+-- part counts: dictionary entries are never numbered.
+local function containsDynamic(value: any): boolean
+	for i = 1, #value do
+		local entry = value[i]
+		if type(entry) == "table" then
+			if entry._isState or entry._attachChildren then
+				return true
+			end
+			if containsDynamic(entry) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 --[=[
 	Attaches `value` as children of `parent`; everything it creates is owned by `inner`.
 	`position` is the next array position (nil when `value` is not inside an array, in which case
-	nothing gets an automatic order). Returns the next free position.
+	nothing gets an automatic order). `strided` says how positions turn into LayoutOrder: false, the
+	position itself (1, 2, 3, ...); true, a block per slot (`slot * 100000 + n`). It is decided once for
+	the outermost array (by whether it holds anything dynamic) and passed down; pass `false` to force
+	plain numbering. Returns the next free position.
 ]=]
-local function attach(inner: any, parent: Instance, value: any, position: number?): number
+local function attach(
+	inner: any,
+	parent: Instance,
+	value: any,
+	position: number?,
+	strided: boolean?
+): number
 	local nextPosition = if position then position + 1 else 0
 	if value == nil then
 		return position or 0
 	end
 	if typeof(value) == "Instance" then
 		if position then
-			assignOrder(value, position)
+			assignOrder(value, if strided then slotOrder(position, 0) else position)
 		end
 		value.Parent = parent
 		return nextPosition
@@ -181,31 +242,49 @@ local function attach(inner: any, parent: Instance, value: any, position: number
 
 	if value._isState then
 		local binding = Binding.new(inner, value, reconcile, parent, {}, position)
+		binding._strided = strided == true
 		reconcile(binding, Dependency.peek(value))
 		return nextPosition
 	elseif value._attachChildren then
-		-- The hook (ForEach) may use several positions: it returns how many.
-		local used = value:_attachChildren(inner, parent, position)
-		if position and type(used) == "number" then
-			return position + used
+		-- The hook (ForEach) numbers its own items from `first` and returns how many it used.
+		local first: number? = position
+		local limit: number? = nil
+		if position and strided then
+			local base = slotOrder(position, 0) + 1
+			first = base
+			limit = base + SLOT_STRIDE - 2
+		end
+		local used = value:_attachChildren(inner, parent, first, limit)
+		if position then
+			if strided then
+				return nextPosition
+			elseif type(used) == "number" then
+				return position + used
+			end
 		end
 		return nextPosition
 	end
 
+	local useStride = strided
+	if useStride == nil then
+		useStride = containsDynamic(value)
+	end
 	local cursor = position or 1
 	for i = 1, #value do
-		cursor = attach(inner, parent, value[i], cursor)
+		cursor = attach(inner, parent, value[i], cursor, useStride)
 	end
 	for key, child in value do
 		if type(key) == "string" then
 			if typeof(child) == "Instance" then
 				child.Name = key
 			end
-			attach(inner, parent, child, nil)
+			attach(inner, parent, child, nil, nil)
 		end
 	end
 	return cursor
 end
 Children.attach = attach
+Children.slotOrder = slotOrder
+Children.SLOT_STRIDE = SLOT_STRIDE
 
 return Children
