@@ -183,9 +183,13 @@ local function recompute(node: any)
 	if node._wantsScope then
 		fresh = node._owner:_inner(false)
 	end
-	Dependency.depth += 1
+	-- Restore the depth we started from instead of undoing "+1": when a chain is so deep that the stack
+	-- overflows, the error can come from the call to pcall itself, past the line that would undo the
+	-- increment of the level that failed. Resetting to the saved value at every level repairs that.
+	local startDepth = Dependency.depth
+	Dependency.depth = startDepth + 1
 	local ok, result = pcall(node._fn, node._use, fresh)
-	Dependency.depth -= 1
+	Dependency.depth = startDepth
 	node._computing = false
 
 	if fresh ~= nil then

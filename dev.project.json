@@ -38,6 +38,12 @@
 				},
 				"ListRunner": {
 					"$path": "scripts/studio/bench-lists.luau"
+				},
+				"DecisionsBench": {
+					"$path": "scripts/lib/decisions-bench.luau"
+				},
+				"DecisionsRunner": {
+					"$path": "scripts/studio/bench-decisions.luau"
 				}
 			}
 		},

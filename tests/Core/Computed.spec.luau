@@ -189,6 +189,38 @@ describe("Computed", function()
 		scope:destroy()
 	end)
 
+	it(
+		"survives a chain deeper than the stack: reports an error and keeps working afterwards",
+		function()
+			local Debug = require(ReplicatedStorage.Fable.Core.Debug)
+			local Dependency = require(ReplicatedStorage.Fable.Core.Dependency)
+			local warnings = 0
+			Debug.setWarnHandler(function()
+				warnings += 1
+			end)
+			local scope = Fable.scoped()
+			local base = scope:Value(0)
+			local previous: Fable.StateObject<number> = base
+			for _ = 1, 12000 do -- well over the limit of the stack (about 3,500 on Lune, 3,900 in Roblox)
+				local upstream = previous
+				previous = scope:Computed(function(use)
+					return use(upstream) + 1
+				end)
+			end
+			previous:get()
+			scope:destroy()
+			Debug.setWarnHandler(nil)
+			expect(warnings > 0).toBe(true)
+			-- The depth counter was not left raised: a Value can still be set, and nothing is "inside" a Computed.
+			expect(Dependency.depth).toBe(0)
+			local other = Fable.scoped()
+			local value = other:Value(1)
+			value:set(2)
+			expect(value:get()).toBe(2)
+			other:destroy()
+		end
+	)
+
 	it("handles a wide fan-out of 1000 Computeds", function()
 		local scope = Fable.scoped()
 		local base = scope:Value(1)
