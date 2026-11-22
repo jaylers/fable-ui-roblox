@@ -8,7 +8,8 @@
 	  * a state object (Value/Computed) holding any of the above: when it changes, new
 	    children are parented and children that disappeared are unparented (not destroyed;
 	    whoever created them owns them, see the `scope` parameter of Computed),
-	  * an object with an `_attachChildren(self, scope, parent)` method (used by ForEach).
+	  * an object with an `_attachChildren(self, inner, parent, position?)` method (used by ForEach); it
+	    returns how many array positions it used.
 
 	States may also appear inside arrays and dictionaries; each is reactive on its own.
 
@@ -183,7 +184,11 @@ local function attach(inner: any, parent: Instance, value: any, position: number
 		reconcile(binding, Dependency.peek(value))
 		return nextPosition
 	elseif value._attachChildren then
-		value:_attachChildren(inner, parent)
+		-- The hook (ForEach) may use several positions: it returns how many.
+		local used = value:_attachChildren(inner, parent, position)
+		if position and type(used) == "number" then
+			return position + used
+		end
 		return nextPosition
 	end
 

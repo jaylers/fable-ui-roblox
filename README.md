@@ -1,7 +1,7 @@
 # Fable UI Roblox
 
 Fine-grained reactive UI framework for Roblox (Luau), with built-in responsive scaling.
-Status: Phase 1, Milestone 4 done (animation). See `FABLE_SPEC.md`, `docs/core-reactivity.md`, `docs/instances.md`, `docs/animation.md`, `docs/testing.md`.
+Status: Phase 1, Milestone 5 done (lists: ForEach). See `FABLE_SPEC.md`, `docs/core-reactivity.md`, `docs/instances.md`, `docs/animation.md`, `docs/lists.md`, `docs/testing.md`.
 
 ## Development setup
 

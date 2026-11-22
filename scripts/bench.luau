@@ -395,12 +395,27 @@ for _, kind in { "Tween", "Spring" } do
 	scope:destroy()
 end
 
+-- ForEach lists (shared with Studio: scripts/lib/list-bench.luau) -------------------------------------
+local listLines = require("./lib/list-bench")({
+	Fable = Fable,
+	newInstance = roblox.Instance.new,
+	parent = nil,
+	clock = os.clock,
+	runs = RUNS,
+	size = 500,
+})
+
 -- Report -----------------------------------------------------------------------------------------
 print("")
 print(string.format("%-62s %10s %12s   %s", "benchmark", "total ms", "ns/op", "note"))
 print(string.rep("-", 118))
 for _, r in results do
 	print(string.format("%-62s %10.3f %12.1f   %s", r.name, r.total, r.perOp, r.note))
+end
+print("")
+print("ForEach, Lune (Instances are Lune's, without layout or replication):")
+for _, line in listLines do
+	print("  " .. line)
 end
 print("")
 print("hot-path heap growth (KB over 100,000 operations; ~0 means no allocation):")

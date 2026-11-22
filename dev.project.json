@@ -15,6 +15,12 @@
 			},
 			"Examples": {
 				"$path": "examples"
+			},
+			"Benchmarks": {
+				"$className": "Folder",
+				"ListBench": {
+					"$path": "scripts/lib/list-bench.luau"
+				}
 			}
 		},
 		"StarterPlayer": {
@@ -22,7 +28,13 @@
 			"StarterPlayerScripts": {
 				"$className": "StarterPlayerScripts",
 				"FableBasicDemo": {
-					"$path": "examples/basic-demo.client.luau"
+					"$path": "examples/basic-demo.client.luau",
+					"$properties": {
+						"Disabled": true
+					}
+				},
+				"FableInventoryStress": {
+					"$path": "examples/inventory-stress.client.luau"
 				}
 			}
 		}

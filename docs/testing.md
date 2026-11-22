@@ -39,6 +39,18 @@ tools (`execute_luau`, `start_stop_play`). Nothing else talks to Studio, and no 
    header line prints the measured `RenderStepped` rate; it can also be low when the Studio window is not
    in front.
 
+### Benchmarks and demos in Studio
+
+* **List benchmark** (500 items; Fable vs. a hand-written loop; Instances created): start a Play session and
+  send `scripts/studio/bench-lists.luau` with `datamodel_type: "Client"` (the same measuring code as
+  `lune run scripts/bench`, synced as `ReplicatedStorage.Benchmarks.ListBench`). Use a fresh Play session:
+  `execute_luau` in Edit keeps the modules it required earlier, so it may still hold an old Fable.
+* **Inventory stress demo** (`examples/inventory-stress.client.luau`, 500 slots): in `dev.project.json` it is
+  in StarterPlayerScripts and the basic demo is disabled (`Disabled = true`), so pressing **Play** shows the
+  stress demo. Buttons: update every frame / 10 per second / off, reverse order, +10 / -10 slots; the panel
+  shows FPS, Instance count and updates per second. To see the basic demo instead, enable it and disable
+  the stress demo in the Explorer (or swap them in `dev.project.json`).
+
 ### The engine-spec runner (`scripts/studio/run-engine-tests.luau`)
 
 * It runs every `*.spec` ModuleScript under an `engine` folder of `ReplicatedStorage.Tests`, in the

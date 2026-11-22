@@ -100,6 +100,13 @@ export type SpecialKey = {
 export type PropertyTable = { [any]: any }
 
 --[=[
+	What `scope:ForEach` returns. Put it in `[Fable.Children]` (alone, or as an entry of an array).
+]=]
+export type ForEach = {
+	kind: string,
+}
+
+--[=[
 	Owns everything created through it. `destroy` cleans all of it up.
 ]=]
 export type Scope = {
@@ -142,6 +149,16 @@ export type Scope = {
 		speed: UsedAs<number>?,
 		damping: UsedAs<number>?
 	) -> Spring<T>),
+	--[=[
+		`scope:ForEach(items, callback)`: one item per entry of `items` (an array or a dictionary, or a
+		state holding one). Identity is the key; a changed value updates the item in place. The callback
+		receives `(use, scope, key, value)`: `value` is a state, and `use` reads once without subscribing.
+	]=]
+	ForEach: (
+		self: Scope,
+		items: any,
+		callback: (use: Use, scope: Scope, key: any, value: StateObject<any>) -> any
+	) -> ForEach,
 	destroy: (self: Scope) -> (),
 }
 

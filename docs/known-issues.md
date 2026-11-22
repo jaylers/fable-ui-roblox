@@ -38,3 +38,10 @@ mixed arrays above with no cast, so this goes away when the new solver becomes t
 
 **Status.** Left as is; revisit when the new solver is the default or if a better typing for property
 tables turns up (for example a generated per-class property type, which Phase 1 does not do).
+
+## `scope:ForEach` is typed loosely
+
+`items` is `any` and the callback gets `key: any, value: StateObject<any>`. A generic signature
+(`<K, V>(items: StateObject<{ [K]: V }>, ...)`) needs two overloads (state or plain table), and with the
+old Luau solver it reports sealed table literals and the scope type as incompatible. Annotate inside
+the callback instead (`local item: Slot = use(value)` in a Computed). Revisit with the new solver.

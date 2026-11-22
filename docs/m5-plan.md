@@ -1,6 +1,6 @@
 # Milestone 5 plan: ForEach (confirmed)
 
-Status: plan confirmed by the owner, no M5 code written yet.
+Status: plan confirmed by the owner. Implemented; see `docs/lists.md`.
 
 ## Order of work
 
@@ -75,3 +75,15 @@ position, which belong with layout and responsive (M6); the 500-slot numbers sho
 needed; and it is close to the component-library work that is outside Phase 1. The `_attachChildren` hook
 leaves room for a virtual ForEach later without changing the API. Revisit if the 500-slot demo runs under
 50 FPS (see above).
+
+## Implementation notes (decisions taken while building)
+
+* `use` in the ForEach callback is an **untracked read** (like `Fable.peek`): if it tracked, a change of
+  `value` would re-run the callback and recreate the item, which the spec forbids. D1 is kept as: the item
+  gets a state, reading it inside `scope:Computed` or binding it updates the item, and in debug mode a
+  warning appears when `use` is called on a state in the callback body or when an item's value changes and
+  nothing reads it.
+* An array's keys are its positions (A1 + "same key = same item").
+* Inside an array of children, a ForEach numbers from its position; later siblings are numbered when
+  the list is first built, so a ForEach should be the last entry (documented in `docs/lists.md`).
+* `scope:ForEach` is typed with `any` for items and the callback (see `docs/known-issues.md`).

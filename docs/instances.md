@@ -71,7 +71,8 @@ Accepts:
 * a state object holding any of those. When it changes, new children are parented and children that
   disappeared are *unparented*, not destroyed: whoever created them owns them;
 * states inside arrays and dictionaries (each is reactive on its own);
-* an object with an `_attachChildren(self, scope, parent)` method (the hook `ForEach` will use).
+* a [`ForEach`](lists.md), which builds one item per entry of a list (internally an object with an
+  `_attachChildren(self, inner, parent, position?)` method).
 
 ### Automatic `LayoutOrder`
 

@@ -146,7 +146,9 @@ describe("AnimationLoop", function()
 			return originalStep(self, dt)
 		end
 		AnimationLoop.add(animation)
-		task.wait() -- let a deferred flush left over from earlier work run first
+		-- Run any flush left over from earlier work now. (Not task.wait(): in a real engine a frame could
+		-- fire during the wait, and the connected loop would step this animation one extra time.)
+		Fable.flush()
 		local defersBefore = Debug.stats.defers
 		for _ = 1, 5 do
 			AnimationLoop.step(1 / 60)
@@ -177,6 +179,8 @@ describe("AnimationLoop", function()
 			AnimationLoop.step(1 / 60)
 			expect(#log >= 1).toBe(true)
 
+			-- Take `good` out first so no real frame can step it while this test yields.
+			AnimationLoop.remove(good)
 			-- The hold was released: a new change schedules a deferred flush again.
 			local scope = Fable.scoped()
 			local source = scope:Value(0)
@@ -187,7 +191,6 @@ describe("AnimationLoop", function()
 			source:set(1)
 			task.wait()
 			expect(calls).toBe(1)
-			AnimationLoop.remove(good)
 			scope:destroy()
 		end
 	)

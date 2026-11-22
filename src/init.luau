@@ -21,6 +21,7 @@ local Children = require(script.Instances.Children)
 local Computed = require(script.Core.Computed)
 local Debug = require(script.Core.Debug)
 local Dependency = require(script.Core.Dependency)
+local ForEach = require(script.Lists.ForEach)
 local Hydrate = require(script.Instances.Hydrate)
 local New = require(script.Instances.New)
 local Observer = require(script.Core.Observer)
@@ -45,6 +46,7 @@ export type Observer<T> = Types.Observer<T>
 export type Tween<T> = Types.Tween<T>
 export type Spring<T> = Types.Spring<T>
 export type Scope = Types.Scope
+export type ForEach = Types.ForEach
 export type SpecialKey = Types.SpecialKey
 export type PropertyTable = Types.PropertyTable
 
@@ -56,6 +58,7 @@ local newScope = Scope.newFactory({
 	Hydrate = Hydrate.new,
 	Tween = Tween.new,
 	Spring = Spring.new,
+	ForEach = ForEach.new,
 }, {
 	-- On a destroyed scope, New/Hydrate hand back an already-destroyed Instance (or, for
 	-- Hydrate, the Instance untouched) instead of nothing.
