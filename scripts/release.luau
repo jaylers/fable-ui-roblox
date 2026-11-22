@@ -50,7 +50,10 @@ local status = run("git", { "status", "--porcelain" })
 if status ~= "" then
 	fail("the working tree has uncommitted changes:\n" .. status)
 end
-print("working tree clean, commit " .. string.gsub(run("git", { "rev-parse", "--short", "HEAD" }), "%s+$", ""))
+print(
+	"working tree clean, commit "
+		.. string.gsub(run("git", { "rev-parse", "--short", "HEAD" }), "%s+$", "")
+)
 
 -- 3. tests and docs -----------------------------------------------------------------------------------
 local tests = run("lune", { "run", "scripts/run-tests" })
@@ -76,13 +79,16 @@ table.sort(names)
 if table.concat(names, ",") ~= table.concat(expected, ",") then
 	fail("the rbxm children are " .. table.concat(names, ","))
 end
-print(`built {rbxmPath} ({#fs.readFile(rbxmPath)} bytes), root Fable with {table.concat(names, ", ")}`)
+print(
+	`built {rbxmPath} ({#fs.readFile(rbxmPath)} bytes), root Fable with {table.concat(names, ", ")}`
+)
 
 -- 5. wally package ------------------------------------------------------------------------------------
 local zipPath = `dist/fable-{version}.zip`
 run("wally", { "package", "--output", zipPath })
 local listing = run("unzip", { "-Z1", zipPath })
-local allowed = { "^src/", "^default%.project%.json$", "^wally%.toml$", "^README%.md$", "^LICENSE$" }
+local allowed =
+	{ "^src/", "^default%.project%.json$", "^wally%.toml$", "^README%.md$", "^LICENSE$" }
 local count = 0
 for line in string.gmatch(listing, "[^\n]+") do
 	count += 1
