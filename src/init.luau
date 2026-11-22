@@ -17,6 +17,7 @@
 	```
 ]=]
 
+local Breakpoint = require(script.Responsive.Breakpoint)
 local Children = require(script.Instances.Children)
 local Computed = require(script.Core.Computed)
 local Debug = require(script.Core.Debug)
@@ -28,6 +29,7 @@ local Observer = require(script.Core.Observer)
 local OnChange = require(script.Instances.OnChange)
 local OnEvent = require(script.Instances.OnEvent)
 local ReducedMotion = require(script.Animation.ReducedMotion)
+local ResponsiveGui = require(script.Responsive.ResponsiveGui)
 local Ref = require(script.Instances.Ref)
 local Scheduler = require(script.Core.Scheduler)
 local Scope = require(script.Core.Scope)
@@ -63,6 +65,8 @@ local newScope = Scope.newFactory({
 	Tween = Tween.new,
 	Spring = Spring.new,
 	ForEach = ForEach.new,
+	ResponsiveGui = ResponsiveGui.new,
+	Breakpoint = Breakpoint.new,
 }, {
 	-- On a destroyed scope, New/Hydrate hand back an already-destroyed Instance (or, for
 	-- Hydrate, the Instance untouched) instead of nothing.
@@ -77,6 +81,11 @@ local newScope = Scope.newFactory({
 		return function(): Instance
 			return instance
 		end
+	end,
+	ResponsiveGui = function()
+		local instance = Instance.new("ScreenGui")
+		instance:Destroy()
+		return instance
 	end,
 })
 

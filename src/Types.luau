@@ -178,6 +178,17 @@ export type Scope = {
 		state holding one). Identity is the key; a changed value updates the item in place. The callback
 		receives `(use, scope, key, value)`: `value` is a state, and `use` reads once without subscribing.
 	]=]
+	--[=[
+		`scope:ResponsiveGui { ... }`: a ScreenGui whose content is designed in reference pixels
+		(`ReferenceSize`, default 1920x1080) and scaled to fit the screen without overflowing. Returns the
+		ScreenGui; `Fable.Children` go into a root Frame inside it. Accepts the ScreenGui properties too.
+	]=]
+	ResponsiveGui: (self: Scope, props: PropertyTable) -> Instance,
+	--[=[
+		`scope:Breakpoint { Phone = ..., Tablet = ..., Desktop = ..., Console = ... }`: a state that follows
+		`Fable.Screen.Device`; a missing device uses the nearest listed one. Values may be any type.
+	]=]
+	Breakpoint: (self: Scope, values: { [string]: any }) -> Computed<any>,
 	ForEach: (
 		self: Scope,
 		items: any,

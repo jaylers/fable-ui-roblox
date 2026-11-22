@@ -104,7 +104,7 @@ describe("Fable.Screen.Device", function()
 		{ "a PC with a gamepad plugged in", source(1920, 1080, { gamepad = true }), "Desktop" },
 	}
 	for _, case in cases do
-		it(`is ${case[3]} for ${case[1]}`, function()
+		it(`is {case[3]} for {case[1]}`, function()
 			Screen._setSource(case[2])
 			expect(Screen.Device:get()).toBe(case[3])
 		end)

@@ -273,6 +273,23 @@ function Loader.create()
 		end)
 	end
 
+	-- Lune knows AbsoluteSize / AbsolutePosition of GUI objects but has no default for them (the
+	-- engine computes them), so reading one fails until it is set. Every GUI object starts at 0 here;
+	-- tests set them with tests/helpers.luau setAndNotify, which also fires the changed signal.
+	local realNew = roblox.Instance.new
+	baseEnv.Instance = setmetatable({
+		new = function(className, parent)
+			local instance = realNew(className, parent)
+			if instance:IsA("GuiBase2d") then
+				instance.AbsoluteSize = roblox.Vector2.new(0, 0)
+				instance.AbsolutePosition = roblox.Vector2.new(0, 0)
+			end
+			return instance
+		end,
+	}, {
+		__index = roblox.Instance,
+	})
+
 	local realTypeof = typeof
 	baseEnv.typeof = function(value)
 		if fakeSignals[value] ~= nil then
