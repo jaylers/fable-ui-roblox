@@ -46,7 +46,7 @@ into ReplicatedStorage. Today the simplest way is the source folder (copy or git
 Then `rojo serve`, and connect from Studio's Rojo plugin. Scripts in `src/client` named `*.client.luau` become
 LocalScripts.
 
-**With Wally** (once the package is published, Milestone 9): add `Fable = "fable/fable@0.1.0"` under
+**With Wally** (once the package is published, Milestone 9): add `Fable = "jaylers/fable@0.1.0"` under
 `[dependencies]` of your `wally.toml`, run `wally install`, and map the `Packages` folder:
 `"Packages": { "$path": "Packages" }` inside `ReplicatedStorage`. You then load it with
 `require(ReplicatedStorage.Packages.Fable)` instead of `ReplicatedStorage.Fable`; everything else is the same.

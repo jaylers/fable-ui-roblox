@@ -55,7 +55,7 @@ Fable คือ ModuleScript ชื่อ `Fable` ใน `ReplicatedStorage` ม
 
 * **ลากไฟล์เข้า Studio:** insert ไฟล์ `Fable.rbxm` แล้วย้าย ModuleScript `Fable` ไปไว้ใน ReplicatedStorage ระหว่างที่ยังไม่มี release
   ให้สร้างไฟล์เองด้วย `rojo build default.project.json -o Fable.rbxm`
-* **Rojo / Wally:** map โฟลเดอร์ `src/` เข้าเป็น `ReplicatedStorage.Fable` ใน Rojo project ส่วนแพ็กเกจ Wally (`fable/fable`)
+* **Rojo / Wally:** map โฟลเดอร์ `src/` เข้าเป็น `ReplicatedStorage.Fable` ใน Rojo project ส่วนแพ็กเกจ Wally (`jaylers/fable`)
   จะมีพร้อม release แรก
 
 ## เริ่มใช้งาน ทีละขั้น
