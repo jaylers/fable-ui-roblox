@@ -405,6 +405,27 @@ local listLines = require("./lib/list-bench")({
 	size = 500,
 })
 
+-- Core benchmarks (shared with Studio: scripts/lib/core-bench.luau) ------------------------------------
+local coreEnv = {
+	Fable = Fable,
+	Debug = Debug,
+	harness = require("./lib/bench-harness"),
+	clock = os.clock,
+	newInstance = roblox.Instance.new,
+	parent = nil,
+	UDim2 = UDim2,
+	Color3 = roblox.Color3,
+	TweenInfo = TweenInfo,
+	wait = function() end,
+	AnimationLoop = AnimationLoop,
+	runs = 7,
+	updates = 10000,
+	rounds = 1000,
+	retainedWindow = 0,
+}
+local coreBench = require("./lib/core-bench")
+local coreLines = coreBench.formatUpdates(coreEnv, coreBench.updates(coreEnv))
+
 -- Report -----------------------------------------------------------------------------------------
 print("")
 print(string.format("%-62s %10s %12s   %s", "benchmark", "total ms", "ns/op", "note"))
@@ -415,6 +436,13 @@ end
 print("")
 print("ForEach, Lune (Instances are Lune's, without layout or replication):")
 for _, line in listLines do
+	print("  " .. line)
+end
+print("")
+print(
+	"Benchmark 1 on Lune: state -> property, median of 7 runs of 10,000 updates (fake Instances):"
+)
+for _, line in coreLines do
 	print("  " .. line)
 end
 print("")

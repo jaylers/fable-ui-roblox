@@ -26,6 +26,18 @@
 				},
 				"EngineRunner": {
 					"$path": "scripts/studio/run-engine-tests.luau"
+				},
+				"Harness": {
+					"$path": "scripts/lib/bench-harness.luau"
+				},
+				"CoreBench": {
+					"$path": "scripts/lib/core-bench.luau"
+				},
+				"CoreRunner": {
+					"$path": "scripts/studio/bench-core.luau"
+				},
+				"ListRunner": {
+					"$path": "scripts/studio/bench-lists.luau"
 				}
 			}
 		},
