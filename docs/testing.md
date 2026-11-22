@@ -136,3 +136,17 @@ version may not match the CLI. `rojo plugin uninstall` removes it.
 * Compare datatypes (`Color3`, `UDim2`, ...) with `==`, not `toBe`.
 * Some properties cannot be read on Lune (for example `TextLabel.Font`); keep those checks in
   `tests/engine/`.
+
+## Documentation checks (Milestone 8)
+
+* `lune run scripts/check-docs` runs every fenced block marked ` ```lua check ` in `README.md`, `README.th.md` and
+  `docs/*.md` on Lune. A block passes when it runs to the end with no error and no `[Fable]` warning. Plain
+  ` ```lua ` blocks are fragments and are not run. Run one file with `lune run scripts/check-docs getting-started`.
+* The install steps of `docs/getting-started.md` were followed from an empty folder: **way A** (build
+  `Fable.rbxm` with `rojo build default.project.json`, map it into ReplicatedStorage like an inserted model) and
+  **way B** (the Rojo project JSON of the guide with a copy of `src/` in `vendor/Fable`) both build a place with a
+  `Fable` ModuleScript (Animation, Core, Instances, Lists, Responsive, Types) and the first-UI LocalScript. The
+  `examples/hello-counter` script then ran in a Studio Play session (through Rojo): two real clicks gave
+  "Clicked 2 times".
+* **Not verified:** Studio's *File > Insert from File...* dialog itself (the steps are written from how Studio works,
+  not tested), and the Wally path, which needs the package published (Milestone 9).
