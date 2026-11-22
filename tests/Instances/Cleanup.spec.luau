@@ -41,8 +41,9 @@ describe("Instance cleanup and leaks", function()
 				[Fable.OnChange("Name")] = function() end,
 				[Fable.Children] = { scope:New("TextLabel")({ Text = text }) },
 			})
-			helpers.destroy(frame)
+			helpers.destroy(frame, false)
 		end
+		helpers.settle()
 
 		expect(#(scope :: any) < 200).toBe(true)
 		expect(Debug.stats.edges).toBe(edgesBefore)
@@ -59,7 +60,7 @@ describe("Instance cleanup and leaks", function()
 			if i % 10 == 0 then
 				table.insert(survivors, frame)
 			else
-				helpers.destroy(frame)
+				helpers.destroy(frame, false)
 			end
 		end
 		expect(#survivors).toBe(30)

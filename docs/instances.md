@@ -37,7 +37,7 @@ Studio). Both take a *property table*:
 |---|---|
 | `Name`, `Size`, ... (string) | A plain value, or a state object (Value/Computed). A state is applied immediately and then kept in sync. |
 | `[Fable.OnEvent "Name"]` | A function connected to that Instance event. Every `Fable.OnEvent` call returns a new key, so several handlers can share one event. |
-| `[Fable.OnChange "Property"]` | A function called with the new value whenever the property changes (synchronously, as the engine reports it). |
+| `[Fable.OnChange "Property"]` | A function called with the new value whenever the property changes. |
 | `[Fable.Ref]` | A `Value`. Set to the Instance when it is built, back to `nil` when it is destroyed (if it still holds it). |
 | `[Fable.Children]` | See below. |
 | `Parent` | Applied last, after everything else, so the finished tree is attached in one go. Can be a state. |
@@ -94,6 +94,12 @@ scope:New "Frame" { [Fable.Children] = view }
 
 `Fable.Ref` is not allowed inside a Computed callback (it sets a Value).
 
+## Events are delivered by the engine
+
+`OnEvent`, `OnChange` and the `Destroying`-based cleanup use the engine's own signals, so they follow the
+place's signal behaviour: with the default *deferred* behaviour (verified in Studio) a handler runs after
+the code that caused the event yields, not synchronously inside it. Fable adds no extra delay.
+
 ## Cleanup and lifetime
 
 Every Instance gets its own child scope that holds its bindings, connections and (for `New`) the
@@ -101,6 +107,8 @@ Instance. It is destroyed when:
 
 * the parent scope is destroyed (children are destroyed in reverse creation order), or
 * the Instance's `Destroying` event fires (for example `instance:Destroy()` or a destroyed ancestor).
+  With the engine's default *deferred* signal behaviour this cleanup runs shortly after `Destroy()`
+  returns (once the calling thread yields), not inside the call.
 
 In the second case the child scope also removes itself from the parent scope, so a long-lived scope
 that keeps creating and destroying Instances does not grow (the removal is O(1), amortised).
@@ -111,17 +119,17 @@ that keeps creating and destroying Instances does not grow (the removal is O(1),
 They are structural or behavioural only: no colours, fonts or styles (that is for the future theme
 system). Defaults are keyed by the exact class name, with no inheritance.
 
-| Class | Property | Value | Why |
-|---|---|---|---|
-| `ScreenGui`, `BillboardGui`, `SurfaceGui` | `ResetOnSpawn` | `false` | A UI should survive a respawn; the engine default (`true`) re-creates the whole PlayerGui contents. |
-| `ScreenGui`, `BillboardGui`, `SurfaceGui` | `ZIndexBehavior` | `Enum.ZIndexBehavior.Sibling` | Predictable layering per parent instead of global `ZIndex`. |
-| `Frame`, `ScrollingFrame`, `TextLabel`, `TextButton`, `TextBox`, `ImageLabel`, `ImageButton`, `ViewportFrame`, `CanvasGroup` | `BorderSizePixel` | `0` | No default border. |
-| `TextButton`, `ImageButton` | `AutoButtonColor` | `false` | No automatic hover/press colour change. |
-| `TextLabel`, `TextButton` | `Text` | `""` | No placeholder text such as "Label"/"Button". |
-| `TextBox` | `ClearTextOnFocus` | `false` | Focusing a box does not wipe what was typed. |
+| Class | Property | Fable default | Engine default | Why |
+|---|---|---|---|---|
+| `ScreenGui`, `BillboardGui`, `SurfaceGui` | `ResetOnSpawn` | `false` | `true` | A UI should survive a respawn; the engine default re-creates the whole PlayerGui contents. |
+| `ScreenGui`, `BillboardGui`, `SurfaceGui` | `ZIndexBehavior` | `Enum.ZIndexBehavior.Sibling` | `Global` | Predictable layering per parent instead of global `ZIndex`. |
+| `Frame`, `ScrollingFrame`, `TextLabel`, `TextButton`, `TextBox`, `ImageLabel`, `ImageButton`, `ViewportFrame`, `CanvasGroup` | `BorderSizePixel` | `0` | `1` | No default border. |
+| `TextButton`, `ImageButton` | `AutoButtonColor` | `false` | `true` | No automatic hover/press colour change. |
+| `TextLabel`, `TextButton` | `Text` | `""` | `"Label"` / `"Button"` | No placeholder text. |
+| `TextBox` | `ClearTextOnFocus` | `false` | `true` | Focusing a box does not wipe what was typed. |
 
 Not defaulted on purpose (visual style): `BackgroundColor3`, `BorderColor3`, `Font`, `TextSize`,
 `TextColor3`, `ScrollBarImageColor3`.
 
-> Status: approved. The engine's own default values for these properties are still to be confirmed
-> in Roblox Studio before the table is switched on in `src/Instances/Defaults.luau`, which is empty until then.
+> Status: enabled in `src/Instances/Defaults.luau`. The engine defaults in the table were read from
+> `Instance.new(...)` in Roblox Studio and the test suite checks that every default is applied.

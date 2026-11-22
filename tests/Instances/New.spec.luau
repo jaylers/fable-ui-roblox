@@ -13,6 +13,9 @@ local describe = JestGlobals.describe
 local expect = JestGlobals.expect
 local it = JestGlobals.it
 
+-- The real defaults, restored after tests that replace entries.
+local originalDefaults = table.clone(Defaults)
+
 local warnings: { string } = {}
 
 local function warned(needle: string): boolean
@@ -33,7 +36,12 @@ end)
 
 afterEach(function()
 	Debug.setWarnHandler(nil)
-	Defaults.Frame = nil
+	for className in Defaults do
+		Defaults[className] = nil
+	end
+	for className, values in originalDefaults do
+		Defaults[className] = values
+	end
 	Fable.flush()
 end)
 
@@ -268,6 +276,46 @@ describe("scope:New", function()
 	end)
 
 	describe("defaults", function()
+		it("applies the approved defaults to each class", function()
+			local scope = Fable.scoped()
+			local expected: { [string]: { [string]: any } } = {
+				ScreenGui = { ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling },
+				BillboardGui = {
+					ResetOnSpawn = false,
+					ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+				},
+				SurfaceGui = { ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling },
+				Frame = { BorderSizePixel = 0 },
+				ScrollingFrame = { BorderSizePixel = 0 },
+				ViewportFrame = { BorderSizePixel = 0 },
+				CanvasGroup = { BorderSizePixel = 0 },
+				ImageLabel = { BorderSizePixel = 0 },
+				ImageButton = { BorderSizePixel = 0, AutoButtonColor = false },
+				TextLabel = { BorderSizePixel = 0, Text = "" },
+				TextButton = { BorderSizePixel = 0, AutoButtonColor = false, Text = "" },
+				TextBox = { BorderSizePixel = 0, ClearTextOnFocus = false },
+			}
+			for className, properties in expected do
+				local instance = scope:New(className)({})
+				for property, value in properties do
+					expect((instance :: any)[property]).toBe(value)
+				end
+			end
+			scope:destroy()
+		end)
+
+		it("does not default colours or text size", function()
+			local scope = Fable.scoped()
+			local plain = Instance.new("TextLabel")
+			local label = scope:New "TextLabel" {}
+			for _, property in { "BackgroundColor3", "BorderColor3", "TextColor3", "TextSize" } do
+				-- `==` compares datatypes (Color3, Font, ...) by value; `toBe` would compare identity.
+				expect((label :: any)[property] == (plain :: any)[property]).toBe(true)
+			end
+			plain:Destroy()
+			scope:destroy()
+		end)
+
 		it("applies defaults before the user's properties, and the user wins", function()
 			Defaults.Frame = { BorderSizePixel = 0, BackgroundTransparency = 0.5 }
 			local scope = Fable.scoped()

@@ -24,10 +24,20 @@ end
 local lune = helpers.isLune()
 
 --[=[
-	Destroys an Instance the way the engine does (including firing `Destroying` for it and
-	its descendants on Lune).
+	Lets deferred engine signals run. The engine delivers signals such as `Destroying`,
+	property-changed and BindableEvent.Event after the current thread yields (deferred signal
+	behaviour), so code that reacts to them can only be observed after a yield.
 ]=]
-function helpers.destroy(instance: Instance)
+function helpers.settle()
+	task.wait()
+end
+
+--[=[
+	Destroys an Instance the way the engine does (including firing `Destroying` for it and
+	its descendants on Lune), then waits for the deferred `Destroying` handlers to run.
+	Pass `false` as the second argument to skip the wait (call `helpers.settle()` later).
+]=]
+function helpers.destroy(instance: Instance, wait: boolean?)
 	if lune then
 		local descendants = instance:GetDescendants()
 		for _, descendant in descendants do
@@ -36,6 +46,9 @@ function helpers.destroy(instance: Instance)
 		((instance :: any).Destroying :: any):Fire()
 	end
 	instance:Destroy()
+	if wait ~= false then
+		helpers.settle()
+	end
 end
 
 --[=[

@@ -13,6 +13,9 @@ local describe = JestGlobals.describe
 local expect = JestGlobals.expect
 local it = JestGlobals.it
 
+-- The real defaults, restored after tests that replace entries.
+local originalDefaults = table.clone(Defaults)
+
 local warnings: { string } = {}
 
 local function warned(needle: string): boolean
@@ -33,7 +36,12 @@ end)
 
 afterEach(function()
 	Debug.setWarnHandler(nil)
-	Defaults.Frame = nil
+	for className in Defaults do
+		Defaults[className] = nil
+	end
+	for className, values in originalDefaults do
+		Defaults[className] = values
+	end
 	Fable.flush()
 end)
 
