@@ -45,3 +45,20 @@ tables turns up (for example a generated per-class property type, which Phase 1 
 (`<K, V>(items: StateObject<{ [K]: V }>, ...)`) needs two overloads (state or plain table), and with the
 old Luau solver it reports sealed table literals and the scope type as incompatible. Annotate inside
 the callback instead (`local item: Slot = use(value)` in a Computed). Revisit with the new solver.
+
+## Removing many ForEach items is slower than a hand-written loop (target: 1.5x, measured: 1.9x)
+
+**Measured (Milestone 5, 500 items, a Frame holding a TextLabel each).** Removing the last 250 items took
+2.50 ms with ForEach and 1.30 ms for a loop that destroys the same Instances (1.9x, over the 1.5x target of
+the spec) in a Studio Play session; on Lune it was 1.85 ms against 0.51 ms. The other cases are inside the
+target: add 1 item 1.4x, remove 1 item 1.6x (a 0.06 ms difference), add 500 items 1.4x, reverse / swap /
+change all values 1.0x to 1.1x.
+
+**Where the time probably goes (not measured yet).** Each removed item destroys its scope, which unlinks
+its Value, its Computeds and its bindings and disconnects the `Destroying` connection of every Instance
+the item made, before the Instances themselves are destroyed. A hand-written loop does only the
+`Destroy()` calls.
+
+**Status.** Left as is; to be profiled and fixed in Milestone 7 (benchmark and profiling). Ideas to try
+then: skip the per-Instance work when the whole subtree is being destroyed anyway, and destroy items in
+one pass.
