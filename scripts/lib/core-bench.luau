@@ -82,6 +82,10 @@ function CoreBench.updates(env)
 	local Fable, harness, clock = env.Fable, env.harness, env.clock
 	local runs, N = env.runs, env.updates
 	local rows = {}
+	-- `env.filter` (optional): only the scenarios whose "id name" contains this text (a call has a time limit).
+	local function wanted(label)
+		return env.filter == nil or string.find(label, env.filter, 1, true) ~= nil
+	end
 
 	local function row(id, name, gate, fable, direct, guarded, count)
 		table.insert(rows, {
@@ -104,129 +108,148 @@ function CoreBench.updates(env)
 		instance.Parent = env.parent
 		return instance
 	end
-
-	local function directBaseline(kind, values, count)
-		return harness.run(clock, runs, function()
-			return newInstance(kind.class)
-		end, function(instance)
-			local prop = kind.prop
-			for i = 1, count do
-				instance[prop] = values[i]
-			end
-		end, function(instance)
-			instance:Destroy()
-		end)
+	local function destroyInstance(instance)
+		instance:Destroy()
 	end
 
-	local function guardedBaseline(kind, values, count)
-		return harness.run(clock, runs, function()
-			return newInstance(kind.class)
-		end, function(instance)
-			local prop = kind.prop
-			local last = nil
-			for i = 1, count do
-				local value = values[i]
-				if last ~= value then
-					instance[prop] = value
-					last = value
-				end
-			end
-		end, function(instance)
-			instance:Destroy()
-		end)
+	-- The variants for one property kind. The runs of the four are interleaved (see Harness.runMany).
+	local function propertyVariants(kind, values, count)
+		local prop = kind.prop
+		local function fableSetup()
+			local scope = Fable.scoped()
+			local state = scope:Value(values[0])
+			scope:New(kind.class)({ [prop] = state, Parent = env.parent })
+			return { scope = scope, state = state }
+		end
+		local function fableTeardown(context)
+			context.scope:destroy()
+		end
+		return {
+			{
+				setup = function()
+					return newInstance(kind.class)
+				end,
+				body = function(instance)
+					for i = 1, count do
+						instance[prop] = values[i]
+					end
+				end,
+				teardown = destroyInstance,
+			},
+			{
+				setup = function()
+					return newInstance(kind.class)
+				end,
+				body = function(instance)
+					local last = nil
+					for i = 1, count do
+						local value = values[i]
+						if last ~= value then
+							instance[prop] = value
+							last = value
+						end
+					end
+				end,
+				teardown = destroyInstance,
+			},
+			{
+				-- A1: set + flush for every update (no batching to help).
+				setup = fableSetup,
+				body = function(context)
+					local state = context.state
+					for i = 1, count do
+						state:set(values[i])
+						Fable.flush()
+					end
+				end,
+				teardown = fableTeardown,
+			},
+			{
+				-- A2: the same updates inside one batch: Fable writes once.
+				setup = fableSetup,
+				body = function(context)
+					local state = context.state
+					for i = 1, count do
+						state:set(values[i])
+					end
+					Fable.flush()
+				end,
+				teardown = fableTeardown,
+			},
+		}
 	end
 
 	for _, kind in kinds(env) do
-		local values = valuesOf(kind, N)
-		local direct = directBaseline(kind, values, N)
-		local guarded = guardedBaseline(kind, values, N)
-
-		-- A1: set + flush for every update (no batching to help).
-		local a1 = harness.run(clock, runs, function()
-			local scope = Fable.scoped()
-			local state = scope:Value(values[0])
-			scope:New(kind.class)({ [kind.prop] = state, Parent = env.parent })
-			return { scope = scope, state = state }
-		end, function(context)
-			local state = context.state
-			for i = 1, N do
-				state:set(values[i])
-				Fable.flush()
-			end
-		end, function(context)
-			context.scope:destroy()
-		end)
-		row("A1", kind.name, true, a1, direct, guarded, N)
-
-		-- A2: the same updates inside one batch: Fable writes once.
-		local a2 = harness.run(clock, runs, function()
-			local scope = Fable.scoped()
-			local state = scope:Value(values[0])
-			scope:New(kind.class)({ [kind.prop] = state, Parent = env.parent })
-			return { scope = scope, state = state }
-		end, function(context)
-			local state = context.state
-			for i = 1, N do
-				state:set(values[i])
-			end
-			Fable.flush()
-		end, function(context)
-			context.scope:destroy()
-		end)
-		row("A2", kind.name .. ", one batch", false, a2, direct, guarded, N)
+		if wanted("A1 " .. kind.name) or wanted("A2 " .. kind.name) then
+			local values = valuesOf(kind, N)
+			local result = harness.runMany(clock, runs, propertyVariants(kind, values, N))
+			local direct, guarded, a1, a2 = result[1], result[2], result[3], result[4]
+			row("A1", kind.name, true, a1, direct, guarded, N)
+			row("A2", kind.name .. ", one batch", false, a2, direct, guarded, N)
+		end
 	end
 
 	-- A3: 100 Instances with one bound property each, 100 rounds.
 	for _, kind in kinds(env) do
-		if kind.prop == "Text" or kind.prop == "Size" then
+		if (kind.prop == "Text" or kind.prop == "Size") and wanted("A3 " .. kind.name) then
 			local count = 100
 			local rounds = N // count
 			local values = valuesOf(kind, rounds)
-			local direct = harness.run(clock, runs, function()
-				local list = {}
-				for i = 1, count do
-					list[i] = newInstance(kind.class)
-				end
-				return list
-			end, function(list)
-				local prop = kind.prop
-				for round = 1, rounds do
-					local value = values[round]
-					for i = 1, count do
-						list[i][prop] = value
-					end
-				end
-			end, function(list)
-				for i = 1, count do
-					list[i]:Destroy()
-				end
-			end)
-			local fable = harness.run(clock, runs, function()
-				local scope = Fable.scoped()
-				local states = {}
-				for i = 1, count do
-					states[i] = scope:Value(values[0])
-					scope:New(kind.class)({ [kind.prop] = states[i], Parent = env.parent })
-				end
-				return { scope = scope, states = states }
-			end, function(context)
-				local states = context.states
-				for round = 1, rounds do
-					local value = values[round]
-					for i = 1, count do
-						states[i]:set(value)
-					end
-					Fable.flush()
-				end
-			end, function(context)
-				context.scope:destroy()
-			end)
+			local result = harness.runMany(clock, runs, {
+				{
+					setup = function()
+						local list = {}
+						for i = 1, count do
+							list[i] = newInstance(kind.class)
+						end
+						return list
+					end,
+					body = function(list)
+						local prop = kind.prop
+						for round = 1, rounds do
+							local value = values[round]
+							for i = 1, count do
+								list[i][prop] = value
+							end
+						end
+					end,
+					teardown = function(list)
+						for i = 1, count do
+							list[i]:Destroy()
+						end
+					end,
+				},
+				{
+					setup = function()
+						local scope = Fable.scoped()
+						local states = {}
+						for i = 1, count do
+							states[i] = scope:Value(values[0])
+							scope:New(kind.class)({ [kind.prop] = states[i], Parent = env.parent })
+						end
+						return { scope = scope, states = states }
+					end,
+					body = function(context)
+						local states = context.states
+						for round = 1, rounds do
+							local value = values[round]
+							for i = 1, count do
+								states[i]:set(value)
+							end
+							Fable.flush()
+						end
+					end,
+					teardown = function(context)
+						context.scope:destroy()
+					end,
+				},
+			})
 			row(
 				"A3",
 				kind.name .. ", 100 Instances x 100 rounds",
 				true,
-				fable,
-				direct,
+				result[2],
+				result[1],
 				nil,
 				rounds * count
 			)
@@ -244,80 +267,106 @@ function CoreBench.updates(env)
 			{ prop = "Visible", make = kinds(env)[5].make },
 		}
 		for _, k in { 3, 6 } do
-			local props = {}
-			for i = 1, k do
-				props[i] = all[i]
-			end
-			local values = {}
-			for i = 1, k do
-				values[i] = valuesOf(props[i], N)
-			end
-			local direct = harness.run(clock, runs, function()
-				return newInstance("TextLabel")
-			end, function(instance)
-				for i = 1, N do
-					local index = i % k + 1
-					instance[props[index].prop] = values[index][i]
-				end
-			end, function(instance)
-				instance:Destroy()
-			end)
-			local fable = harness.run(clock, runs, function()
-				local scope = Fable.scoped()
-				local states = {}
-				local table_ = { Parent = env.parent }
+			if wanted(`A4 {k} bound`) then
+				local props = {}
 				for i = 1, k do
-					states[i] = scope:Value(values[i][0])
-					table_[props[i].prop] = states[i]
+					props[i] = all[i]
 				end
-				scope:New("TextLabel")(table_)
-				return { scope = scope, states = states }
-			end, function(context)
-				local states = context.states
-				for i = 1, N do
-					local index = i % k + 1
-					states[index]:set(values[index][i])
-					Fable.flush()
+				local values = {}
+				for i = 1, k do
+					values[i] = valuesOf(props[i], N)
 				end
-			end, function(context)
-				context.scope:destroy()
-			end)
-			row("A4", `{k} bound properties, one changes per update`, true, fable, direct, nil, N)
+				local result = harness.runMany(clock, runs, {
+					{
+						setup = function()
+							return newInstance("TextLabel")
+						end,
+						body = function(instance)
+							for i = 1, N do
+								local index = i % k + 1
+								instance[props[index].prop] = values[index][i]
+							end
+						end,
+						teardown = destroyInstance,
+					},
+					{
+						setup = function()
+							local scope = Fable.scoped()
+							local states = {}
+							local table_ = { Parent = env.parent }
+							for i = 1, k do
+								states[i] = scope:Value(values[i][0])
+								table_[props[i].prop] = states[i]
+							end
+							scope:New("TextLabel")(table_)
+							return { scope = scope, states = states }
+						end,
+						body = function(context)
+							local states = context.states
+							for i = 1, N do
+								local index = i % k + 1
+								states[index]:set(values[index][i])
+								Fable.flush()
+							end
+						end,
+						teardown = function(context)
+							context.scope:destroy()
+						end,
+					},
+				})
+				row(
+					"A4",
+					`{k} bound properties, one changes per update`,
+					true,
+					result[2],
+					result[1],
+					nil,
+					N
+				)
+			end
 		end
 	end
 
 	-- A5: state -> Computed -> Computed -> property.
-	do
-		local direct = harness.run(clock, runs, function()
-			return newInstance("TextLabel")
-		end, function(instance)
-			for i = 1, N do
-				instance.Text = "v" .. (i * 2)
-			end
-		end, function(instance)
-			instance:Destroy()
-		end)
-		local fable = harness.run(clock, runs, function()
-			local scope = Fable.scoped()
-			local number = scope:Value(0)
-			local doubled = scope:Computed(function(use)
-				return use(number) * 2
-			end)
-			local text = scope:Computed(function(use)
-				return "v" .. use(doubled)
-			end)
-			scope:New("TextLabel")({ Text = text, Parent = env.parent })
-			return { scope = scope, number = number }
-		end, function(context)
-			local number = context.number
-			for i = 1, N do
-				number:set(i)
-				Fable.flush()
-			end
-		end, function(context)
-			context.scope:destroy()
-		end)
-		row("A5", "state -> 2 Computeds -> Text", true, fable, direct, nil, N)
+	if wanted("A5") then
+		local result = harness.runMany(clock, runs, {
+			{
+				setup = function()
+					return newInstance("TextLabel")
+				end,
+				body = function(instance)
+					for i = 1, N do
+						instance.Text = "v" .. (i * 2)
+					end
+				end,
+				teardown = destroyInstance,
+			},
+			{
+				setup = function()
+					local scope = Fable.scoped()
+					local number = scope:Value(0)
+					local doubled = scope:Computed(function(use)
+						return use(number) * 2
+					end)
+					local text = scope:Computed(function(use)
+						return "v" .. use(doubled)
+					end)
+					scope:New("TextLabel")({ Text = text, Parent = env.parent })
+					return { scope = scope, number = number }
+				end,
+				body = function(context)
+					local number = context.number
+					for i = 1, N do
+						number:set(i)
+						Fable.flush()
+					end
+				end,
+				teardown = function(context)
+					context.scope:destroy()
+				end,
+			},
+		})
+		row("A5", "state -> 2 Computeds -> Text", true, result[2], result[1], nil, N)
 	end
 
 	return rows
@@ -433,7 +482,7 @@ function CoreBench.formatUpdates(env, rows)
 	local harness = env.harness
 	local lines = {
 		string.format(
-			"%-4s %-42s %10s %10s %10s %8s %8s %s",
+			"%-4s %-42s %10s %10s %10s %8s %8s %9s %s",
 			"id",
 			"scenario",
 			"Fable",
@@ -441,6 +490,7 @@ function CoreBench.formatUpdates(env, rows)
 			"guarded",
 			"x direct",
 			"x guard",
+			"cv F/D",
 			"gate"
 		),
 	}
@@ -448,7 +498,7 @@ function CoreBench.formatUpdates(env, rows)
 		table.insert(
 			lines,
 			string.format(
-				"%-4s %-42s %10s %10s %10s %7.2fx %8s %s",
+				"%-4s %-42s %10s %10s %10s %7.2fx %8s %4.0f%%/%2.0f%% %s",
 				r.id,
 				r.name,
 				harness.formatTime(r.fable.median),
@@ -456,6 +506,8 @@ function CoreBench.formatUpdates(env, rows)
 				if r.guarded then harness.formatTime(r.guarded.median) else "-",
 				r.ratioDirect,
 				if r.ratioGuarded then string.format("%.2fx", r.ratioGuarded) else "-",
+				r.fable.cv * 100,
+				r.direct.cv * 100,
 				if r.gate
 					then (if r.ratioDirect <= 1.5 then "ok" else "OVER 1.5x")
 					else "(batched: must be faster)"

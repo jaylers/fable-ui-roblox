@@ -3,6 +3,10 @@
 -- with the Roblox_Studio MCP tool `execute_luau` (datamodel_type "Client"):
 --
 --     return require(game.ReplicatedStorage.Benchmarks.CoreRunner)("updates")   -- or "churn"
+--     return require(game.ReplicatedStorage.Benchmarks.CoreRunner)("updates", { runs = 7, filter = "A1 Text" })
+--
+-- A call has a time limit of about half a minute: pick scenarios with `filter` (a piece of "A1 Text (string)",
+-- "A2 ...", "A3 Size", "A4 3 bound", "A5").
 --
 -- `require` caches the module for the Play session; after editing a Benchmarks file use `:Clone()`.
 -- The benchmark runs only if Studio is not throttled: below 30 frames per second nothing is reported.
@@ -11,7 +15,7 @@ local RunService = game:GetService("RunService")
 
 return function(
 	which: string,
-	options: { runs: number?, updates: number?, rounds: number? }?
+	options: { runs: number?, updates: number?, rounds: number?, filter: string? }?
 ): string
 	local Fable = require(RS.Fable)
 	local Debug = require(RS.Fable.Core.Debug)
@@ -45,6 +49,7 @@ return function(
 		runs = settings.runs or 15,
 		updates = settings.updates or 10000,
 		rounds = settings.rounds or 1000,
+		filter = settings.filter,
 	}
 	-- selene: allow(undefined_variable)
 	local studioVersion = version()

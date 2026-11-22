@@ -59,6 +59,40 @@ function Harness.run(clock, runs, setup, body, teardown)
 	return Harness.stats(samples)
 end
 
+--[=[
+	Like `run`, for several variants of the same operation at once: `variants` is an array of
+	`{ setup = ..., body = ..., teardown = ... }`. The runs are interleaved (every round times each variant,
+	in a rotating order), so a slow moment of the machine hits them all alike instead of one of them. Returns
+	an array of stats in the order of `variants`.
+]=]
+function Harness.runMany(clock, runs, variants)
+	local samples = {}
+	for i = 1, #variants do
+		samples[i] = {}
+	end
+	for run = 0, runs do
+		for k = 0, #variants - 1 do
+			local index = (run + k) % #variants + 1
+			local variant = variants[index]
+			local context = variant.setup()
+			local start = clock()
+			variant.body(context)
+			local elapsed = clock() - start
+			if variant.teardown then
+				variant.teardown(context)
+			end
+			if run > 0 then
+				table.insert(samples[index], elapsed)
+			end
+		end
+	end
+	local result = {}
+	for i = 1, #variants do
+		result[i] = Harness.stats(samples[i])
+	end
+	return result
+end
+
 function Harness.retainedKB(wait, seconds, clock)
 	local lowest = math.huge
 	local start = clock()

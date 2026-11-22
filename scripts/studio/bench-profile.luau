@@ -4,7 +4,7 @@
 --
 --     return require(game.ReplicatedStorage.Benchmarks.ProfileRunner)(200)   -- number of animations
 --
--- It starts N Tweens and Springs, captures about two seconds of MicroProfiler frames with LibMP (the module
+-- It starts N Tweens and Springs, captures about one and a half seconds (at most 64 frames) of MicroProfiler data with LibMP (the module
 -- of the Studio skill `rbx-perf-profiling`, `require("@rbx/LibMP")`, available to `execute_luau`), reads the
 -- named scopes that Fable puts around its loop ("Fable.AnimationLoop") and counts them per frame. A
 -- hand-written version (N separate RenderStepped connections, a scope each) is measured the same way.
@@ -17,10 +17,14 @@ local function analyse(session, name: string)
 	local tickToMs = session:FetchGlobalDesc().TickToMsCpu
 	local idMin, idMax = session:GetFrameIdMin(), session:GetFrameIdMax()
 	local wanted: { [number]: boolean } = {}
-	for _, id in session:FindTimerIds(name, false) do
+	-- (a named scope is stored with a prefix, so the name is matched with wildcards)
+	local ids = session:FindTimerIds("*" .. name .. "*", false)
+	for _, id in ids do
 		wanted[id] = true
 	end
 	local iter = session:CreateLogIterator()
+	-- Only the entries of this scope (a full log of a frame has thousands, and Studio is frozen meanwhile).
+	iter:Configure({ SkipEvents = true, TimerIds = ids, StartFrameId = 0, EndFrameId = 0 })
 	local state = iter:GetState()
 	iter:RewindTo(idMin, idMax)
 	local perFrame: { [number]: number } = {}
@@ -80,12 +84,12 @@ return function(count: number?): string
 		else nil
 	local LibMP = require("@rbx/LibMP")
 	local Fable = require(RS.Fable)
-	LibMP.Control:SetFrameLimit(256)
+	LibMP.Control:SetFrameLimit(64)
 	LibMP.Control:EnableProfiler(true)
 
 	local function capture(): any
 		LibMP.Control:EnableCapture(true)
-		task.wait(2.5)
+		task.wait(1.5)
 		local buffer = LibMP.Control:CaptureToBufferSync()
 		LibMP.Control:EnableCapture(false)
 		return LibMP.Session.OpenFromBuffer(buffer)
