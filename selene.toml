@@ -1,0 +1,5 @@
+std = "roblox"
+
+[lints]
+# Fable's public API uses PascalCase constructors (Value, New, ...), which is intentional.
+mixed_table = "allow"

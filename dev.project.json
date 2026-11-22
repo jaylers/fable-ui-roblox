@@ -1,0 +1,36 @@
+{
+	"name": "FableDev",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"$className": "ReplicatedStorage",
+			"Fable": {
+				"$path": "src"
+			},
+			"DevPackages": {
+				"$path": "DevPackages"
+			},
+			"Tests": {
+				"$path": "tests"
+			},
+			"Examples": {
+				"$path": "examples"
+			}
+		},
+		"ServerScriptService": {
+			"$className": "ServerScriptService",
+			"RunTests": {
+				"$path": "studio/RunTests.server.luau"
+			}
+		},
+		"StarterPlayer": {
+			"$className": "StarterPlayer",
+			"StarterPlayerScripts": {
+				"$className": "StarterPlayerScripts",
+				"RunTestsClient": {
+					"$path": "studio/RunTests.client.luau"
+				}
+			}
+		}
+	}
+}

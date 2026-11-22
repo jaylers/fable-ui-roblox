@@ -1,0 +1,16 @@
+[package]
+name = "fable/fable"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+description = "Fine-grained reactive UI framework for Roblox with built-in responsive scaling"
+license = "MIT"
+include = ["src", "src/**", "default.project.json", "wally.toml", "README.md"]
+exclude = ["**"]
+
+# Fable has NO runtime dependencies. Dev tooling only:
+[dependencies]
+
+[dev-dependencies]
+Jest = "jsdotlua/jest@3.10.0"
+JestGlobals = "jsdotlua/jest-globals@3.10.0"
