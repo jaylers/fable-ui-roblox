@@ -3,17 +3,12 @@
 How a release is made. `lune run scripts/release` builds and checks the files and publishes nothing; the steps that
 leave this machine (create the repository, push, tag, GitHub release, `wally publish`) are separate commands for the
 owner to run, in this order. Names below are the proposal (GitHub account `jaylers`, repository `fable-ui-roblox`,
-package `jaylers/fable`); change them in step 1 if you decide otherwise.
+package `jaylers/fable`), confirmed by the owner.
 
-## Once: rename the package to your Wally scope
+## Done: the package name
 
-A Wally scope is your GitHub user name in lowercase, so the package name in `wally.toml` has to be
-`<your-account>/fable`, not the placeholder `fable/fable`.
-
-```bash
-sed -i '' 's|fable/fable|jaylers/fable|' wally.toml README.md README.th.md docs/getting-started.md
-git diff --stat && git commit -am "Package name: jaylers/fable"
-```
+The package is `jaylers/fable` (a Wally scope is the GitHub user name in lowercase), set in `wally.toml` and used in the
+README and the guides. If the account or the name ever changes, replace it in those files and commit before releasing.
 
 ## Each release
 
