@@ -1,6 +1,7 @@
-# Milestone 6 plan: Responsive (DRAFT, waiting for the owner's decisions)
+# Milestone 6 plan: Responsive (decisions confirmed; spike done)
 
-Status: draft. No M6 code yet. Section 9 lists what the owner must decide.
+Status: the owner confirmed the decisions (section 10). The M6.0 spike is done; its facts are in
+`docs/responsive.md`. Next: M6.1 (Screen).
 
 Base: spec section 5 plus the answers already given (scale from `ScreenGui.AbsoluteSize`; default
 `ScreenInsets = CoreUISafeInsets`; "never overflow the screen" beats everything; basic portrait; everything
@@ -192,3 +193,37 @@ M6.3 Breakpoint + tests; M6.4 the demo; M6.5 device matrix, screenshots, final d
    like `scope:New`? Proposal: require it.
 10. Which devices are in the matrix (section 6), and whether the fallback without the real emulator is
     acceptable.
+
+## 10. Decisions confirmed by the owner, and what the spike changed
+
+1. Thresholds and the six rules of section 3, hysteresis included: confirmed. (The spike checked them
+   against all 43 simulator presets: phones have a short side of at most 440, tablets at least 600.)
+2. `MinScale`: kept only as a **warning level** in debug mode (it never raises the scale above `fit`);
+   the warning suggests a `Breakpoint`.
+3. **`ReferenceSize` is the same for every device: 1920x1080** (portrait 1080x1920). Phone readability is
+   solved with `Breakpoint` (layout or content size), not with a smaller canvas. `ResponsiveGui` still
+   accepts a `ReferenceSize` per device (a `Breakpoint` or a state) for advanced users, but the default is
+   one value.
+4. No `Portrait` key in `Breakpoint` in Phase 1.
+5. Chromebook / foldable rules: as proposed.
+6. `Fable.Screen.*` are states; `SafeInsets` is `{Top, Left, Bottom, Right}` in pixels.
+7. Pass criteria: smallest text **12 px** and smallest button **44 px** (real pixels, after scaling), used by
+   the demo's check **and** as warnings in debug mode.
+8. **Root Frame + UIScale** (spike result, see `docs/responsive.md`): a `UIScale` directly under the
+   ScreenGui also shrinks `Position` scales, so a `fromScale(0.5, 0.5)` UI would not be centred and a
+   `fromScale(1, 1)` background would not fill the screen; the root Frame keeps scale values meaning what
+   they say.
+9. `Parent` defaults to the LocalPlayer's `PlayerGui` and can be overridden; without a LocalPlayer
+   (server, tests) it raises a clear `[Fable]` error.
+10. Device matrix as listed, with **real screenshots of at least three devices**: Desktop 1920x1080, an
+    iPhone in landscape and an iPad. Injected values (`_setSource`) only supplement, never replace, the
+    real images. If computer control were needed to switch devices, the owner is told first (the spike
+    found it is not needed).
+
+### What the spike changed in the plan
+* **No computer control needed:** `StudioDeviceSimulatorService` is scriptable from `execute_luau` in the
+  Client datamodel, and `screen_capture` sees Play sessions, so the matrix is automated.
+* **`Screen.SafeInsets` uses two probe ScreenGuis** (`None` vs `CoreUISafeInsets`): `GetSafeZoneOffsets` and
+  `SafeZoneOffsetsChanged` need the RobloxScript capability, and `GuiService.TopbarInset` only covers the
+  top bar.
+* `AbsoluteSize` is valid right after parenting, so there is no first-frame flash.
