@@ -81,7 +81,7 @@ Fable คือ ModuleScript ชื่อ `Fable` ใน `ReplicatedStorage` ม
 
 ## สถานะ
 
-เฟส 1 milestone ที่ 8 จาก 9 (ตัวอย่างและเอกสาร) milestone 9 คือการ release (`.rbxm` และ Wally) สเปกอยู่ใน [FABLE_SPEC.md](FABLE_SPEC.md)
+เฟส 1 ครบแล้ว เวอร์ชัน 0.1.0 เตรียมพร้อม release (ดู [CHANGELOG.md](CHANGELOG.md) และ [docs/releasing.md](docs/releasing.md)) สเปกอยู่ใน [FABLE_SPEC.md](FABLE_SPEC.md)
 
 ## สำหรับผู้พัฒนา
 

@@ -54,7 +54,7 @@ print("working tree clean, commit " .. string.gsub(run("git", { "rev-parse", "--
 
 -- 3. tests and docs -----------------------------------------------------------------------------------
 local tests = run("lune", { "run", "scripts/run-tests" })
-print((string.match(tests, "Tests:[^\n]*") or "tests: ?"):gsub("\27%[[%d;]*m", ""))
+print((string.gsub(string.match(tests, "Tests:[^\n]*") or "tests: ?", "\27%[[%d;]*m", "")))
 local docs = run("lune", { "run", "scripts/check-docs" })
 print((string.match(docs, "doc samples:[^\n]*")))
 

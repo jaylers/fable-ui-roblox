@@ -150,3 +150,14 @@ version may not match the CLI. `rojo plugin uninstall` removes it.
   "Clicked 2 times".
 * **Not verified:** Studio's *File > Insert from File...* dialog itself (the steps are written from how Studio works,
   not tested), and the Wally path, which needs the package published (Milestone 9).
+
+## Release checks (Milestone 9)
+
+* `lune run scripts/release` builds `dist/Fable-<version>.rbxm` and `dist/fable-<version>.zip` from committed code and
+  checks them (versions agree, tests and doc samples pass, rbxm root and children, package contents). Details:
+  [releasing.md](releasing.md).
+* The Wally package was unzipped into the layout `wally install` produces (`Packages/Fable.luau` linking to
+  `Packages/_Index/<scope>_fable@0.1.0/fable`) and built with Rojo together with the first-UI script of the
+  guide, which requires `ReplicatedStorage.Packages.Fable`: the link is a ModuleScript, the package is a ModuleScript
+  with Animation, Core, Instances, Lists, Responsive and Types. **Not checked:** a real `wally install` and
+  running that layout in Studio (the package is not published).

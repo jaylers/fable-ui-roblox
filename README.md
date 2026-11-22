@@ -73,7 +73,7 @@ Fable is a ModuleScript named `Fable` in `ReplicatedStorage`. Two ways (the step
 
 ## Status
 
-Phase 1, milestone 8 of 9 (examples and docs). Milestone 9 is the release (`.rbxm` and Wally). The spec is
+Phase 1 is complete; version 0.1.0 is prepared for release (see [CHANGELOG.md](CHANGELOG.md) and [docs/releasing.md](docs/releasing.md)). The spec is
 [FABLE_SPEC.md](FABLE_SPEC.md) (in Thai).
 
 ## Development setup
