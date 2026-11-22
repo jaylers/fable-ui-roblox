@@ -21,10 +21,25 @@ local Hydrate = {}
 -- Small cleanup objects (each has a `destroy` method so a scope can own it).
 local ownerMethods = {}
 local ownerMetatable = { __index = ownerMethods }
+
+-- The owner object of every Instance made by `scope:New` (weak: it does not keep Instances alive), so that
+-- Children can tell an owner which owned Instances were put into its Instance (`kids` below).
+local owners: { [Instance]: any } = setmetatable({}, { __mode = "k" }) :: any
+
 function ownerMethods.destroy(self: any)
 	local instance = self.instance
 	if instance then
 		self.instance = nil
+		-- Destroy the owned Instances that were put into this one first (bottom-up). Destroying the parent
+		-- first would destroy them too, and then the second `Destroy()` call on each of them, which this
+		-- scope still makes, costs almost a microsecond for nothing.
+		local kids = self.kids
+		if kids ~= nil then
+			self.kids = nil
+			for i = #kids, 1, -1 do
+				kids[i]:destroy()
+			end
+		end
 		instance:Destroy()
 	end
 end
@@ -35,7 +50,11 @@ function connectionMethods.destroy(self: any)
 	local connection = self.connection
 	if connection then
 		self.connection = nil
-		connection:Disconnect()
+		-- The engine drops every connection of an Instance when it is destroyed, and a scope destroys
+		-- the owner of an Instance after its connections: no need to Disconnect each one first.
+		if not self.dropped then
+			connection:Disconnect()
+		end
 		Debug.stats.connections -= 1
 	end
 end
@@ -51,9 +70,30 @@ function refMethods.destroy(self: any)
 	self.instance = nil
 end
 
+-- Called by Children when it puts an Instance into another one: the parent's owner remembers the child's.
+Children.linkOwner = function(child: Instance, parent: Instance)
+	local childOwner = owners[child]
+	local parentOwner = owners[parent]
+	if childOwner ~= nil and parentOwner ~= nil then
+		local kids = parentOwner.kids
+		if kids == nil then
+			kids = {}
+			parentOwner.kids = kids
+		end
+		kids[#kids + 1] = childOwner
+	end
+end
+
 local function trackConnection(inner: any, connection: any)
 	Debug.stats.connections += 1
-	table.insert(inner, setmetatable({ connection = connection }, connectionMetatable))
+	-- `_owned`: the Instance is destroyed with this scope (see Hydrate.apply), after its connections.
+	table.insert(
+		inner,
+		setmetatable(
+			{ connection = connection, dropped = rawget(inner, "_owned") },
+			connectionMetatable
+		)
+	)
 end
 
 --[=[
@@ -260,12 +300,16 @@ function Hydrate.apply(scope: any, instance: Instance, props: any, owned: boolea
 	end
 	local className = instance.ClassName
 	local inner = scope:_inner(true)
+	if owned then
+		inner._owned = true
+	end
 
 	-- Registered first, so it is cleaned up last: bindings and connections go before the
 	-- Instance itself is destroyed.
 	local owner: any = nil
 	if owned then
 		owner = setmetatable({ instance = instance }, ownerMetatable)
+		owners[instance] = owner
 		table.insert(inner, owner)
 	end
 

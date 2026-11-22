@@ -11,6 +11,7 @@
 	  clock      function() -> seconds
 	  runs       measured runs per case (one extra warm-up run is added)
 	  size       number of items (500)
+	  filter     optional: only the cases whose name contains this text
 
 	Each case starts from a list of `size` items (or `0` / another size where noted), changes the
 	state once and times "set + Fable.flush()". The same change is then applied by a hand-written
@@ -46,17 +47,46 @@ return function(env)
 	local swapped = table.clone(base)
 	swapped[1], swapped[size] = swapped[size], swapped[1]
 
+	-- A single operation on a list takes a tenth of a millisecond, which a hitch of the engine can double:
+	-- the one-item cases do 20 in a row (each with its own set + flush) and report the time of one.
+	local REPEAT = 20
+	local function sequence(count, make)
+		local list = {}
+		for i = 1, count do
+			list[i] = make(i)
+		end
+		return list
+	end
+
 	local cases = {
 		{ name = `add {size} items to an empty list`, from = {}, to = base },
-		{ name = "add 1 item at the end", from = base, to = labels(size + 1, "item ") },
-		{ name = "remove 1 item (the last)", from = base, to = labels(size - 1, "item ") },
+		{
+			name = "add 1 item at the end (average of 20)",
+			from = base,
+			steps = sequence(REPEAT, function(i)
+				return labels(size + i, "item ")
+			end),
+		},
+		{
+			name = "remove 1 item (the last) (average of 20)",
+			from = base,
+			steps = sequence(REPEAT, function(i)
+				return labels(size - i, "item ")
+			end),
+		},
 		{
 			name = `remove {size // 2} items (the last half)`,
 			from = base,
 			to = labels(size // 2, "item "),
 		},
 		{ name = "reverse the list", from = base, to = reversed },
-		{ name = "swap the first and the last", from = base, to = swapped },
+		{
+			name = "swap the first and the last (average of 20)",
+			from = base,
+			steps = sequence(REPEAT, function(i)
+				return if i % 2 == 1 then swapped else base
+			end),
+		},
 		{ name = `change the value of all {size} items`, from = base, to = changed },
 	}
 
@@ -81,8 +111,10 @@ return function(env)
 			local countBefore = counter
 			local descendantsBefore = #container:GetDescendants()
 			local start = clock()
-			items:set(case.to)
-			Fable.flush()
+			for _, target in case.steps or { case.to } do
+				items:set(target)
+				Fable.flush()
+			end
 			local elapsed = clock() - start
 			if run > 0 then
 				table.insert(samples, elapsed)
@@ -117,20 +149,21 @@ return function(env)
 			end
 			local createdNow = 0
 			local start = clock()
-			local target = case.to
-			for i = 1, math.min(#target, #frames) do
-				if texts[i].Text ~= target[i] then
-					texts[i].Text = target[i]
+			for _, target in case.steps or { case.to } do
+				for i = 1, math.min(#target, #frames) do
+					if texts[i].Text ~= target[i] then
+						texts[i].Text = target[i]
+					end
 				end
-			end
-			for i = #frames + 1, #target do
-				frames[i], texts[i] = newItem(container, i, target[i])
-				createdNow += 2
-			end
-			for i = #frames, #target + 1, -1 do
-				frames[i]:Destroy()
-				frames[i] = nil
-				texts[i] = nil
+				for i = #frames + 1, #target do
+					frames[i], texts[i] = newItem(container, i, target[i])
+					createdNow += 2
+				end
+				for i = #frames, #target + 1, -1 do
+					frames[i]:Destroy()
+					frames[i] = nil
+					texts[i] = nil
+				end
 			end
 			local elapsed = clock() - start
 			if run > 0 then
@@ -155,21 +188,28 @@ return function(env)
 		),
 	}
 	for _, case in cases do
-		local fableSeconds, fableCreated, delta = fable(case)
-		local handSeconds, handCreated = hand(case)
-		table.insert(
-			lines,
-			string.format(
-				"%-40s %12.3f %12.3f %6.1fx %14d %14d%s",
-				case.name,
-				fableSeconds * 1000,
-				handSeconds * 1000,
-				fableSeconds / math.max(handSeconds, 1e-9),
-				fableCreated,
-				handCreated,
-				if delta ~= fableCreated and delta >= 0 then `   (tree grew by {delta})` else ""
+		-- `env.filter` (optional): only the cases whose name contains this text (a call has a time limit).
+		if env.filter == nil or string.find(case.name, env.filter, 1, true) then
+			local fableSeconds, fableCreated, delta = fable(case)
+			local handSeconds, handCreated = hand(case)
+			local repeats = if case.steps then #case.steps else 1
+			fableSeconds, handSeconds = fableSeconds / repeats, handSeconds / repeats
+			fableCreated, handCreated = fableCreated // repeats, handCreated // repeats
+			delta = delta // repeats
+			table.insert(
+				lines,
+				string.format(
+					"%-40s %12.3f %12.3f %6.2fx %14d %14d%s",
+					case.name,
+					fableSeconds * 1000,
+					handSeconds * 1000,
+					fableSeconds / math.max(handSeconds, 1e-9),
+					fableCreated,
+					handCreated,
+					if delta ~= fableCreated and delta >= 0 then `   (tree grew by {delta})` else ""
+				)
 			)
-		)
+		end
 	end
 	return lines
 end

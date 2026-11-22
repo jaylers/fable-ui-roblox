@@ -76,10 +76,18 @@ end
 	warn when called. Costs nothing for live objects, because only destroyed objects
 	get the replacement metatable.
 ]=]
+local deadMetatables: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+
 function Debug.markDead(object: any, methods: { [string]: any })
 	object._dead = true
 	Debug.stats.live -= 1
-	setmetatable(object, { __index = methods })
+	-- One metatable per set of dead methods, not one per dead object.
+	local metatable = deadMetatables[methods]
+	if metatable == nil then
+		metatable = { __index = methods }
+		deadMetatables[methods] = metatable
+	end
+	setmetatable(object, metatable)
 end
 
 return Debug

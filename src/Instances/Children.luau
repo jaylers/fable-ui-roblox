@@ -24,6 +24,8 @@ local Dependency = require(script.Parent.Parent.Core.Dependency)
 
 local Children = {
 	key = { kind = "Children" },
+	-- Set by Hydrate: called with (child, parent) when a static child is put into an Instance.
+	linkOwner = nil :: ((child: Instance, parent: Instance) -> ())?,
 }
 
 -- Instances whose LayoutOrder the user set themselves (recorded by New/Hydrate), so the automatic
@@ -234,6 +236,10 @@ local function attach(
 			assignOrder(value, if strided then slotOrder(position, 0) else position)
 		end
 		value.Parent = parent
+		local link = Children.linkOwner
+		if link ~= nil then
+			link(value, parent)
+		end
 		return nextPosition
 	end
 	if type(value) ~= "table" then

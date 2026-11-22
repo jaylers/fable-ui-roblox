@@ -7,13 +7,16 @@
 --
 --     return require(game.ReplicatedStorage.Benchmarks.ListRunner)(500, 15)   -- items, runs
 --
+-- A call has a time limit of about half a minute: run the cases one by one with the fourth argument, a
+-- piece of a case name ("add 500", "add 1 ", "remove 1 ", "remove 250", "reverse", "swap", "change").
+--
 -- Third argument (optional): another copy of the Fable module to measure (for example
 -- `ReplicatedStorage.Fable:Clone()` after an edit, since `require` caches modules for the session).
 -- Below 30 frames per second (a throttled Studio) nothing is reported.
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-return function(size: number?, runs: number?, fableModule: Instance?): string
+return function(size: number?, runs: number?, fableModule: Instance?, filter: string?): string
 	local harness = require(RS.Benchmarks.Harness)
 	local fps = harness.frameRate(RunService.Heartbeat, 1.5, task.wait, os.clock)
 	if fps < 30 then
@@ -31,6 +34,7 @@ return function(size: number?, runs: number?, fableModule: Instance?): string
 		clock = os.clock,
 		runs = runs or 15,
 		size = size or 500,
+		filter = filter,
 	})
 	gui:Destroy()
 	if not ok then

@@ -11,6 +11,9 @@ local DIRTY = Dependency.DIRTY
 
 local Computed = {}
 
+-- What a destroyed Computed points its source lists at (nothing reads them any more).
+local EMPTY = table.freeze({})
+
 local methods = {}
 local liveMetatable = { __index = methods }
 
@@ -48,8 +51,8 @@ function methods.destroy(self: any)
 	for i = 1, self._count do
 		Dependency.unsubscribe(sources[i], self)
 	end
-	self._sources = {}
-	self._newSources = {}
+	self._sources = EMPTY
+	self._newSources = EMPTY
 	self._count = 0
 	self._fn = nil
 	self._use = nil

@@ -177,7 +177,12 @@ local function sync(list: List, data: any)
 		local size = #data
 		local old = list.size
 		for i = 1, math.min(size, old) do
-			update(list, items[i], data[i])
+			-- Most values are the same as before: skip the call for those.
+			local entry, value = items[i], data[i]
+			local state = entry.value
+			if state ~= nil and state._value ~= value then
+				update(list, entry, value)
+			end
 		end
 		for i = old + 1, size do
 			local entry = create(list, i, data[i], list.nextOrder)
@@ -206,7 +211,10 @@ local function sync(list: List, data: any)
 			local entry = entries[key]
 			if entry then
 				entry.seen = stamp
-				update(list, entry, value)
+				local state = entry.value
+				if state ~= nil and state._value ~= value then
+					update(list, entry, value)
+				end
 			else
 				entries[key] = create(list, key, value, nil)
 			end

@@ -59,6 +59,18 @@ local function detach(child: any)
 	end
 end
 
+-- Destroys the objects of a scope, last created first. Each is taken out of the array before its
+-- `destroy` runs, so running this again after an error continues with the rest.
+local function destroyAll(self: any)
+	for i = #self, 1, -1 do
+		local object = self[i]
+		self[i] = nil
+		if object then
+			object.destroy(object)
+		end
+	end
+end
+
 --[=[
 	Builds a factory that creates scopes with the given constructors. Each constructor
 	has the shape `(scope, ...) -> object` and must append the object to `scope`.
@@ -79,15 +91,12 @@ function Scope.newFactory(
 		-- Switch to the dead metatable first so a re-entrant destroy does nothing.
 		rawset(self, "_destroying", true)
 		setmetatable(self, deadMetatable)
-		for i = #self, 1, -1 do
-			local object = self[i]
-			self[i] = nil
-			if object then
-				local ok, err = pcall(object.destroy, object)
-				if not ok then
-					Debug.warn(`A cleanup failed while destroying a scope: {err}`)
-				end
-			end
+		-- One pcall for the whole loop (one per object would be slower). If a cleanup errors, say so and
+		-- carry on with the objects that are left: destroyAll removes each one before it runs it.
+		local ok, err = (pcall :: any)(destroyAll, self)
+		while not ok do
+			Debug.warn(`A cleanup failed while destroying a scope: {err}`)
+			ok, err = (pcall :: any)(destroyAll, self)
 		end
 		detach(self)
 	end

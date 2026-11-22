@@ -123,4 +123,23 @@ describe("Instance cleanup and leaks", function()
 		expect(Debug.stats.edges).toBe(edgesBefore)
 		scope:destroy()
 	end)
+
+	it(
+		"destroys a nested Instance with its scope, and still one that was moved out of its parent",
+		function()
+			local scope = Fable.scoped()
+			local stays = scope:New "TextLabel" {}
+			local moved = scope:New "TextLabel" {}
+			local host = scope:New "Frame" { [Fable.Children] = { stays, moved } }
+			local elsewhere = Instance.new("Folder")
+			local movedInstance: any = moved
+			movedInstance.Parent = elsewhere
+			scope:destroy()
+			helpers.settle()
+			expect(host.Parent).toBe(nil)
+			-- `moved` is no longer inside `host`, so destroying `host` does not destroy it: the scope must.
+			expect(moved.Parent).toBe(nil)
+			elsewhere:Destroy()
+		end
+	)
 end)
