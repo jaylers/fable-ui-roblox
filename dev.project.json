@@ -72,6 +72,12 @@
 						"Disabled": true
 					}
 				},
+				"FableHelloCounter": {
+					"$path": "examples/hello-counter.client.luau",
+					"$properties": {
+						"Disabled": true
+					}
+				},
 				"FableResponsiveInventory": {
 					"$path": "examples/responsive-inventory.client.luau"
 				}

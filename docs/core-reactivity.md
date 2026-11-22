@@ -1,6 +1,6 @@
 # Fable core: Scope, Value, Computed, Observer
 
-```lua
+```lua check
 local Fable = require(ReplicatedStorage.Fable)
 
 local scope = Fable.scoped()

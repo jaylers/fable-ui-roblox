@@ -1,6 +1,6 @@
 # Fable lists: ForEach
 
-```lua
+```lua check
 local Fable = require(ReplicatedStorage.Fable)
 
 local scope = Fable.scoped()
@@ -10,6 +10,7 @@ local inventory = scope:Value({
 })
 
 scope:New "Frame" {
+	Parent = playerGui,
 	[Fable.Children] = {
 		scope:New "UIListLayout" { SortOrder = Enum.SortOrder.LayoutOrder },
 		scope:ForEach(inventory, function(use, scope, key, value)
@@ -23,7 +24,8 @@ scope:New "Frame" {
 	} :: { any },
 }
 
-inventory:set({ ... }) -- adds, removes and updates only what changed
+inventory:set({ { name = "Sword", count = 2 } }) -- adds, removes and updates only what changed
+scope:destroy()
 ```
 
 ## `scope:ForEach(items, callback)`

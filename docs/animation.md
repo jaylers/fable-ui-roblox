@@ -1,6 +1,8 @@
 # Fable animation: Tween and Spring
 
-```lua
+```lua check
+local Fable = require(ReplicatedStorage.Fable)
+
 local scope = Fable.scoped()
 local open = scope:Value(false)
 

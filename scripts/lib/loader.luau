@@ -345,8 +345,33 @@ function Loader.create()
 		end
 	end)
 
+	-- Runs a chunk of source (a snippet from the documentation) with the same Roblox-like globals as the
+	-- modules, plus `extra` (for example ReplicatedStorage). Returns the chunk's error, or nil.
+	local function runSnippet(source, debugName, extra)
+		local env = table.clone(baseEnv)
+		for key, value in extra do
+			env[key] = value
+		end
+		env.require = function(target)
+			if typeof(target) ~= "Instance" or not target:IsA("ModuleScript") then
+				error(`[Fable] require expects a ModuleScript instance, got {typeof(target)}`)
+			end
+			return loadModule(target)
+		end
+		local chunk, loadError = luau.load(source, { debugName = debugName, environment = env })
+		if not chunk then
+			return loadError
+		end
+		local ok, runError = pcall(chunk)
+		if not ok then
+			return tostring(runError)
+		end
+		return nil
+	end
+
 	return {
 		game = game,
+		runSnippet = runSnippet,
 		runtimeFlags = runtimeFlags,
 		-- The fake services Fable sees (RunService, TweenService, GuiService, ...).
 		services = fakeServices,

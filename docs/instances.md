@@ -1,6 +1,6 @@
 # Fable instances: New, Hydrate, Children, OnEvent, OnChange, Ref
 
-```lua
+```lua check
 local Fable = require(ReplicatedStorage.Fable)
 
 local scope = Fable.scoped()

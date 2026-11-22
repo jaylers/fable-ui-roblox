@@ -1,6 +1,6 @@
 # Fable responsive: Screen, ResponsiveGui, Breakpoint, Px
 
-```lua
+```lua check
 local Fable = require(ReplicatedStorage.Fable)
 local scope = Fable.scoped()
 
@@ -16,6 +16,7 @@ local windowSize = scope:Px(scope:Breakpoint {
 -- Design in 1920x1080; ResponsiveGui scales it to fit the screen, never overflowing.
 scope:ResponsiveGui {
 	Name = "Inventory",
+	Parent = playerGui,
 	[Fable.Children] = {
 		scope:New "Frame" {
 			AnchorPoint = Vector2.new(0.5, 0.5),
