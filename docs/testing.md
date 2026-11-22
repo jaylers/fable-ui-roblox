@@ -29,10 +29,40 @@ tools (`execute_luau`, `start_stop_play`). Nothing else talks to Studio, and no 
    sends the contents of these files with `execute_luau`:
    * `scripts/studio/check-sync.luau`: must end with `SYNC: READY`;
    * `scripts/studio/run-tests.luau` (Edit datamodel): ends with `RESULT: PASSED` or lists the failures.
-5. For real frame rates, the same in a Play session: `start_stop_play` with `is_start: true`, wait a few
-   seconds, send `scripts/studio/run-tests.luau` with `datamodel_type: "Client"`, then `start_stop_play`
-   with `is_start: false`. In Edit mode `RenderStepped` fires at a reduced rate (about 15 times a second
-   when measured); in Play it runs at the real frame rate.
+5. **Engine specs in a Play session** (real frame rate): Jest-Lua cannot run in Play because it needs
+   `loadstring`, which is not available there (and we do not change `LoadStringEnabled`). Use the small
+   runner instead: `start_stop_play` with `is_start: true`, wait a few seconds, send
+   `scripts/studio/run-engine-tests.luau` with `datamodel_type: "Client"`, then `start_stop_play` with
+   `is_start: false`. It ends with `RESULT: PASSED` or lists the failures. Set `FILTER` at the top of the
+   script to run only specs whose name contains some text. In Edit mode `RenderStepped` fires at a reduced
+   rate (about 15 times a second when measured), so frame-based specs should be confirmed in Play. The
+   header line prints the measured `RenderStepped` rate; it can also be low when the Studio window is not
+   in front.
+
+### The engine-spec runner (`scripts/studio/run-engine-tests.luau`)
+
+* It runs every `*.spec` ModuleScript under an `engine` folder of `ReplicatedStorage.Tests`, in the
+  current datamodel, without Jest. The other suites (everything outside `tests/engine/`) still run with
+  Jest in Edit through `run-tests.luau`.
+* **Import switch.** Specs in `tests/engine/` import their test functions from `Testing.luau` instead of
+  `JestGlobals`:
+
+  ```lua
+  local Testing = require(script.Parent.Testing)
+  local describe, it, expect = Testing.describe, Testing.it, Testing.expect
+  local beforeEach, afterEach = Testing.beforeEach, Testing.afterEach
+  ```
+
+  By default `Testing` forwards to Jest-Lua, so the spec runs with Jest in Edit unchanged; the runner calls
+  `Testing.use(...)` to put its own implementation in place. Lune skips `tests/engine`.
+* **What it supports:** `describe` (nested), `it`, `beforeEach`/`afterEach` (hooks of every enclosing
+  describe, also at the top of a file), `expect(x).toBe(y)` and `.toEqual(y)` (deep), each also after
+  `.never`. Tests may yield (`task.wait`); a test that does not finish in 30 s fails. Add a matcher to the
+  `MATCHERS` table (and to nothing else) when a spec needs one; keep it to what the specs use.
+* A spec that registers no tests fails the run (so a broken load cannot look like a pass).
+* **For new engine specs** (for example the responsive tests in M6, which need real `AbsoluteSize`, a real
+  screen and `ViewportSize`): put the file in `tests/engine/`, import from `Testing`, and use only the
+  functions above. The same file then runs with Jest in Edit and with this runner in Play.
 
 What Rojo puts into the place (`dev.project.json`): `ReplicatedStorage.Fable`, `DevPackages` (Jest-Lua),
 `Tests`, `Examples`, and the demo as a LocalScript `FableBasicDemo` in `StarterPlayer.StarterPlayerScripts`.

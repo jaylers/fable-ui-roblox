@@ -2,21 +2,23 @@
 --[=[
 	Engine-only animation tests: they use the engine's real frame signal, real time and the real
 	GuiService, so they cannot run on Lune (the Lune runner skips tests/engine). Run them with
-	the Studio flow in docs/testing.md: in the Edit datamodel RenderStepped fires at a reduced rate,
-	in a Play session (Client datamodel) it runs at the real frame rate.
+	the Studio flow in docs/testing.md: in the Edit datamodel (Jest-Lua, via run-tests.luau)
+	RenderStepped fires at a reduced rate; in a Play session (Client datamodel) it runs at the real frame
+	rate, and there scripts/studio/run-engine-tests.luau runs this file without Jest-Lua. Imports come
+	from Testing.luau so the same file works with both.
 ]=]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local AnimationLoop = require(ReplicatedStorage.Fable.Animation.AnimationLoop)
 local Debug = require(ReplicatedStorage.Fable.Core.Debug)
 local Fable = require(ReplicatedStorage.Fable)
+local Testing = require(script.Parent.Testing)
 
-local afterEach = JestGlobals.afterEach
-local beforeEach = JestGlobals.beforeEach
-local describe = JestGlobals.describe
-local expect = JestGlobals.expect
-local it = JestGlobals.it
+local afterEach = Testing.afterEach
+local beforeEach = Testing.beforeEach
+local describe = Testing.describe
+local expect = Testing.expect
+local it = Testing.it
 
 local function waitUntil(predicate: () -> boolean, timeoutSeconds: number): boolean
 	local start = os.clock()
