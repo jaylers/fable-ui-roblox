@@ -1,9 +1,81 @@
 --!strict
 --[=[
 	Shared types for Fable.
-	Placeholder: real types are added as each milestone introduces its API.
+
+	This module contains types only and never requires another module, so every
+	other module may depend on it without creating a cycle.
 ]=]
 
 export type Version = string
+
+--[=[
+	Anything that holds a value that can change over time (Value, Computed).
+	Read it with `:get()` outside reactive code, or with `use(...)` inside a Computed.
+]=]
+export type StateObject<T> = {
+	kind: string,
+	get: (self: any) -> T,
+}
+
+--[=[
+	A plain value, or a state object holding one. APIs that accept `UsedAs<T>`
+	work with both.
+]=]
+export type UsedAs<T> = T | StateObject<T>
+
+--[=[
+	Reads a state object (or plain value) without tracking it.
+]=]
+export type Peek = (<T>(target: StateObject<T>) -> T) & (<T>(target: T) -> T)
+
+--[=[
+	The function passed to a Computed callback. Reads a state object **and records it
+	as a dependency**. Plain values are returned as-is. (Declared as two overloads so
+	`use(someValue)` infers `T`, not `Value<T>`.)
+]=]
+export type Use = (<T>(target: StateObject<T>) -> T) & (<T>(target: T) -> T)
+
+--[=[
+	A writable state object.
+
+	Values are compared with `==`. Mutating a table in place does not notify anyone;
+	clone the table and `set` the clone.
+]=]
+export type Value<T> = {
+	kind: string,
+	get: (self: Value<T>) -> T,
+	set: (self: Value<T>, newValue: T) -> (),
+}
+
+--[=[
+	A read-only state derived from other states. Lazy: the callback only runs when the
+	value is read (directly or through an Observer). If the callback errors on its very
+	first run there is no previous value, so the value is `nil` (a warning is printed).
+]=]
+export type Computed<T> = {
+	kind: string,
+	get: (self: Computed<T>) -> T,
+}
+
+--[=[
+	Watches a state object and calls callbacks, deferred and batched, after it changes.
+]=]
+export type Observer<T> = {
+	kind: string,
+	--[=[
+		Registers a callback `(newValue, oldValue)`. Returns a function that disconnects it.
+	]=]
+	onChange: (self: Observer<T>, callback: (newValue: T, oldValue: T) -> ()) -> () -> (),
+}
+
+--[=[
+	Owns everything created through it. `destroy` cleans all of it up.
+]=]
+export type Scope = {
+	Value: <T>(self: Scope, initial: T) -> Value<T>,
+	Computed: <T>(self: Scope, callback: (use: Use) -> T) -> Computed<T>,
+	Observer: <T>(self: Scope, target: StateObject<T>) -> Observer<T>,
+	destroy: (self: Scope) -> (),
+}
 
 return {}

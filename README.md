@@ -1,7 +1,7 @@
 # Fable UI Roblox
 
 Fine-grained reactive UI framework for Roblox (Luau), with built-in responsive scaling.
-Status: Phase 1, Milestone 1 (project setup). See `FABLE_SPEC.md`.
+Status: Phase 1, Milestone 2 (reactive core). See `FABLE_SPEC.md` and `docs/core-reactivity.md`.
 
 ## Development setup
 
@@ -33,6 +33,7 @@ luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src
 
 ## Tests
 
-- Reactive core (Milestone 2): `lune run scripts/run-tests`
+- Reactive core: `lune run scripts/run-tests`
+- Core micro-benchmarks (Lune): `lune run scripts/bench`
 - Instances / Animation / Responsive: build `rojo build dev.project.json -o build/dev.rbxl`,
   open in Studio and press Play. Output appears in the Output window.
