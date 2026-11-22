@@ -69,8 +69,10 @@ dependency. `state:get()` does **not** track anything. With `Fable.setDebug(true
 
 ## Limits
 
-* Pulling a Computed recurses once per level of the dependency chain. Chains of **1,000** levels
-  are tested; on Lune the limit is roughly 3,500 levels (the Luau stack overflows after that,
-  reported as a Computed error). Real UI dependency chains are far shallower.
+* Pulling a Computed recurses once per level of the dependency chain (through `pcall`). Measured limits: about
+  **3,970 levels in Roblox** (Studio, Play) and about 3,500 on Lune; the test suite runs chains of 1,000. Past
+  the limit the stack overflows: the Computed that hit it reports a `[Fable]` warning ("stack overflow") and keeps
+  its previous value, and everything else keeps working (the depth counter is restored, see the regression
+  test). Real UI dependency chains are a few levels deep.
 * `Fable` is client-first: requiring it on the server (or in tests) is fine, it touches no
   engine services in this milestone.

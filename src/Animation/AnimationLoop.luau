@@ -22,6 +22,12 @@ local Scheduler = require(script.Parent.Parent.Core.Scheduler)
 
 local AnimationLoop = {}
 
+-- Named scopes for the MicroProfiler (View > MicroProfiler): one "Fable.AnimationLoop" per frame shows
+-- that every animation is driven by this one loop. Roblox only; Lune has no debug.profilebegin.
+local function noop() end
+local profileBegin: (label: string) -> () = (debug :: any).profilebegin or noop
+local profileEnd: () -> () = (debug :: any).profileend or noop
+
 local active: { any } = {}
 local activeCount = 0
 local connection: any = nil
@@ -69,6 +75,7 @@ function AnimationLoop.step(dt: number)
 		return
 	end
 	stepping = true
+	profileBegin("Fable.AnimationLoop")
 	Scheduler.hold(true)
 
 	local ok, err = (pcall :: any)(stepAll, dt)
@@ -83,6 +90,7 @@ function AnimationLoop.step(dt: number)
 	Scheduler.flush()
 	Scheduler.hold(false)
 	stepping = false
+	profileEnd()
 
 	if activeCount == 0 then
 		disconnect()

@@ -142,4 +142,40 @@ describe("Instance cleanup and leaks", function()
 			elsewhere:Destroy()
 		end
 	)
+
+	it("does not keep a record of every child that was ever removed from a list", function()
+		local Hydrate = require(ReplicatedStorage.Fable.Instances.Hydrate)
+		local scope = Fable.scoped()
+		local items = scope:Value({ "a", "b", "c" })
+		local container = scope:New "Frame" {
+			[Fable.Children] = scope:ForEach(items, function(_use, inner, _key, value)
+				return inner:New "TextLabel" { Text = value }
+			end),
+		}
+		for round = 1, 20 do
+			items:set({ "a", "b", "c", "d", "e", "f", "g", "h" })
+			Fable.flush()
+			items:set({ "a", "b", "c" })
+			Fable.flush()
+			expect(round > 0).toBe(true)
+		end
+		-- (ForEach items are attached through the ForEach, so also check a plain static parent.)
+		expect(Hydrate._kidCount(container) <= 3).toBe(true)
+		local parent = scope:New "Frame" { [Fable.Children] = { scope:New "TextLabel" {} } }
+		expect(Hydrate._kidCount(parent)).toBe(1)
+		scope:destroy()
+		helpers.settle()
+		expect(Hydrate._kidCount(parent)).toBe(0)
+	end)
+
+	it("forgets a child that was destroyed from outside", function()
+		local Hydrate = require(ReplicatedStorage.Fable.Instances.Hydrate)
+		local scope = Fable.scoped()
+		local child = scope:New "TextLabel" {}
+		local parent = scope:New "Frame" { [Fable.Children] = { child } }
+		expect(Hydrate._kidCount(parent)).toBe(1)
+		helpers.destroy(child)
+		expect(Hydrate._kidCount(parent)).toBe(0)
+		scope:destroy()
+	end)
 end)

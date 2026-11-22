@@ -30,18 +30,40 @@ function ownerMethods.destroy(self: any)
 	local instance = self.instance
 	if instance then
 		self.instance = nil
+		-- Leave the parent's list of kids: a long-lived parent (a list container) must not keep the owner
+		-- objects of every child that was ever removed from it.
+		local parentKids = self.inKids
+		if parentKids ~= nil then
+			self.inKids = nil
+			parentKids[self] = nil
+		end
 		-- Destroy the owned Instances that were put into this one first (bottom-up). Destroying the parent
 		-- first would destroy them too, and then the second `Destroy()` call on each of them, which this
 		-- scope still makes, costs almost a microsecond for nothing.
 		local kids = self.kids
 		if kids ~= nil then
 			self.kids = nil
-			for i = #kids, 1, -1 do
-				kids[i]:destroy()
+			for kid in kids do
+				kid.inKids = nil -- (this list is being emptied, no need to edit it)
+				kid:destroy()
 			end
 		end
 		instance:Destroy()
 	end
+end
+
+--[=[
+	Internal (for tests): how many owned child Instances `parent`'s owner is tracking.
+]=]
+function Hydrate._kidCount(parent: Instance): number
+	local owner = owners[parent]
+	local count = 0
+	if owner ~= nil and owner.kids ~= nil then
+		for _ in owner.kids do
+			count += 1
+		end
+	end
+	return count
 end
 
 local connectionMethods = {}
@@ -80,7 +102,8 @@ Children.linkOwner = function(child: Instance, parent: Instance)
 			kids = {}
 			parentOwner.kids = kids
 		end
-		kids[#kids + 1] = childOwner
+		kids[childOwner] = true
+		childOwner.inKids = kids
 	end
 end
 
@@ -319,6 +342,11 @@ function Hydrate.apply(scope: any, instance: Instance, props: any, owned: boolea
 			instance.Destroying:Connect(function()
 				if owner then
 					owner.instance = nil
+					local parentKids = owner.inKids
+					if parentKids ~= nil then
+						owner.inKids = nil
+						parentKids[owner] = nil
+					end
 				end
 				inner:destroy()
 			end)

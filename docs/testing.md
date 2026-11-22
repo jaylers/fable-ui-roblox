@@ -61,6 +61,27 @@ tools (`execute_luau`, `start_stop_play`). Nothing else talks to Studio, and no 
   the next session. Real clicks: `user_mouse_input` takes coordinates of the full device screen (viewport
   position plus the safe insets).
 
+### Benchmarks (Milestone 7)
+
+All run in a Play session through Rojo-synced modules (`execute_luau`, `datamodel_type "Client"`); numbers and
+method are in `docs/performance.md`. After editing a file under `scripts/` or `src/`, start a **new** Play
+session (the session caches modules, and new files only appear in a new session). A call must finish in about
+half a minute: the runners take a case name where a benchmark is long.
+
+| What | Call |
+|---|---|
+| State -> property, 5 scenarios (benchmark 1) | `return require(game.ReplicatedStorage.Benchmarks.CoreRunner)("updates")` |
+| Build and destroy a UI 1,000 times (benchmark 4) | `... CoreRunner)("churn")` |
+| Lists of 500 items (benchmark 2) | `... ListRunner)(500, 15, nil, "remove 250")` (the last argument picks a case) |
+| pcall / effect granularity / GetValue / chain depth | `... DecisionsRunner)("pcall")`, `"granularity"`, `"getvalue"`, `"chain"` |
+| Soak test (10 minutes) | `... SoakRunner)("start", 600)`, then `"status"` every few minutes |
+| Animation loop in the MicroProfiler | `... ProfileRunner)(200)` |
+| The same on Lune | `lune run scripts/bench` |
+
+Studio must be **rendering**: a Studio window that is on another Space, hidden or on a locked screen draws no frames
+(`RenderStepped` fires 0 times a second), which stops animations and the frame-based tests. The runners refuse to
+report below 30 frames per second.
+
 ### The engine-spec runner (`scripts/studio/run-engine-tests.luau`)
 
 * It runs every `*.spec` ModuleScript under an `engine` folder of `ReplicatedStorage.Tests`, in the

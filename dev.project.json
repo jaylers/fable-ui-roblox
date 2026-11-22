@@ -44,6 +44,15 @@
 				},
 				"DecisionsRunner": {
 					"$path": "scripts/studio/bench-decisions.luau"
+				},
+				"SoakBench": {
+					"$path": "scripts/lib/soak-bench.luau"
+				},
+				"SoakRunner": {
+					"$path": "scripts/studio/bench-soak.luau"
+				},
+				"ProfileRunner": {
+					"$path": "scripts/studio/bench-profile.luau"
 				}
 			}
 		},

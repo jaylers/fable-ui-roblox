@@ -63,9 +63,17 @@ local function flush()
 	flushing = false
 end
 
+-- A named scope for the MicroProfiler around the flush that runs on its own (not the one inside the animation
+-- loop, which is part of "Fable.AnimationLoop"). Roblox only.
+local function noop() end
+local profileBegin: (label: string) -> () = (debug :: any).profilebegin or noop
+local profileEnd: () -> () = (debug :: any).profileend or noop
+
 local function deferredFlush()
 	flushScheduled = false
+	profileBegin("Fable.Flush")
 	flush()
+	profileEnd()
 end
 
 --[=[
