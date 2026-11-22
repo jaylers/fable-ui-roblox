@@ -62,3 +62,15 @@ the item made, before the Instances themselves are destroyed. A hand-written loo
 **Status.** Left as is; to be profiled and fixed in Milestone 7 (benchmark and profiling). Ideas to try
 then: skip the per-Instance work when the whole subtree is being destroyed anyway, and destroy items in
 one pass.
+
+## Ideas for a later phase (not planned for Phase 1)
+
+### A `Fit` that also shrinks the content inside the window
+
+`scope:Px(size)` with `Fit` shrinks only the *size* of a window to keep it inside the screen. What is inside
+(header, buttons, grid cells, gaps) keeps its real-pixel size, so on the smallest screens the window can be
+too small for its content (the demo is designed for the smallest window of each device kind, 620x266 on the
+smallest phones). Idea: a mode where Fit also gives the content a scale, so everything inside shrinks with the
+window (a nested `UIScale` driven by the same factor, or a `Px` that follows the fitted window instead of the
+screen). Open questions: text and buttons would then fall under the 12 px / 44 px minimums, so it needs a floor
+that overrides the proportional shrink and a rule for what to do when the floor does not fit.
