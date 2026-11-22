@@ -100,6 +100,30 @@ export type SpecialKey = {
 export type PropertyTable = { [any]: any }
 
 --[=[
+	The kind of device: chosen from the screen size and the input devices (see Screen.luau).
+]=]
+export type Device = "Phone" | "Tablet" | "Desktop" | "Console"
+
+export type Orientation = "Landscape" | "Portrait"
+
+--[=[
+	Pixels to keep clear on each edge, measured from the full screen.
+]=]
+export type Insets = { Top: number, Left: number, Bottom: number, Right: number }
+
+--[=[
+	`Fable.Screen`: the player's screen as state objects.
+]=]
+export type Screen = {
+	Size: StateObject<Vector2>,
+	Device: StateObject<Device>,
+	Orientation: StateObject<Orientation>,
+	SafeInsets: StateObject<Insets>,
+	setDevice: (device: Device?) -> (),
+	setThresholds: (values: { PhoneMaxShortSide: number?, Hysteresis: number? }) -> (),
+}
+
+--[=[
 	What `scope:ForEach` returns. Put it in `[Fable.Children]` (alone, or as an entry of an array).
 ]=]
 export type ForEach = {

@@ -31,6 +31,7 @@ local ReducedMotion = require(script.Animation.ReducedMotion)
 local Ref = require(script.Instances.Ref)
 local Scheduler = require(script.Core.Scheduler)
 local Scope = require(script.Core.Scope)
+local Screen = require(script.Responsive.Screen)
 local Spring = require(script.Animation.Spring)
 local Tween = require(script.Animation.Tween)
 local Types = require(script.Types)
@@ -47,6 +48,9 @@ export type Tween<T> = Types.Tween<T>
 export type Spring<T> = Types.Spring<T>
 export type Scope = Types.Scope
 export type ForEach = Types.ForEach
+export type Device = Types.Device
+export type Orientation = Types.Orientation
+export type Insets = Types.Insets
 export type SpecialKey = Types.SpecialKey
 export type PropertyTable = Types.PropertyTable
 
@@ -126,6 +130,12 @@ local Fable = {
 		(`GuiService.ReducedMotionEnabled`). Pass `false` to animate regardless. Default: `true`.
 	]=]
 	setRespectReducedMotion = ReducedMotion.setRespect :: (enabled: boolean) -> (),
+
+	--[=[
+		The player's screen as state objects: `Size`, `Device` ("Phone", "Tablet", "Desktop", "Console"),
+		`Orientation` and `SafeInsets`, plus `setDevice` and `setThresholds`. Lazy and event driven.
+	]=]
+	Screen = (Screen :: any) :: Types.Screen,
 
 	--[=[
 		Turns extra diagnostics on or off (for example a warning when `get()` is called inside
