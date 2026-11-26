@@ -153,6 +153,21 @@ describe("scope:New", function()
 		folder:Destroy()
 	end)
 
+	it(
+		"hands back a destroyed Instance when a saved constructor is called after cleanup",
+		function()
+			local scope = Fable.scoped()
+			local newFrame = scope:New "Frame"
+			local parent = Instance.new("Folder")
+			scope:destroy()
+			local frame = newFrame({ Parent = parent })
+			expect(warned("Scope:New() was called after")).toBe(true)
+			expect(frame.Parent).toBe(nil)
+			expect(#parent:GetChildren()).toBe(0)
+			parent:Destroy()
+		end
+	)
+
 	describe("bound properties", function()
 		it(
 			"applies the initial value immediately and later changes deferred and batched",

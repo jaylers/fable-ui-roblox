@@ -260,6 +260,22 @@ describe("Observer", function()
 		expect(#warnings).toBe(0)
 	end)
 
+	it("stops dispatching callbacks when a callback destroys its scope", function()
+		local scope = Fable.scoped()
+		local value = scope:Value(0)
+		local observer = scope:Observer(value)
+		local called = false
+		observer:onChange(function()
+			scope:destroy()
+		end)
+		observer:onChange(function()
+			called = true
+		end)
+		value:set(1)
+		Fable.flush()
+		expect(called).toBe(false)
+	end)
+
 	it("warns when onChange is used after destroy", function()
 		local scope = Fable.scoped()
 		local source = scope:Value(0)

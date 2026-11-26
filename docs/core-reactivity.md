@@ -53,6 +53,9 @@ Inside a Computed callback, read states with `use(state)`: that is what records 
 dependency. `state:get()` does **not** track anything. With `Fable.setDebug(true)` calling
 `get()` inside a Computed prints a warning. `Value:set` inside a Computed callback is an error
 (callbacks must not have side effects; use an Observer).
+Computed callbacks run synchronously. A callback that yields is cancelled and the Computed keeps its
+previous value. To use data from an asynchronous operation, update a Value when the operation finishes
+and read that Value in the Computed.
 
 ## Errors and edge cases
 

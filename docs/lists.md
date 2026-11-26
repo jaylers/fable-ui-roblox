@@ -49,11 +49,12 @@ scope:destroy()
 ## Identity and order
 
 * **Identity is the key.** Same key = same item, whatever its value or position.
-* **Array:** the keys are the positions, so the list grows and shrinks at the end, and an item whose
-  value differs gets the new value. Reordering an array therefore keeps every Instance and moves the
+* **Array:** the keys are consecutive integers starting at 1. The list grows and shrinks at the end,
+  and an item whose value differs gets the new value. Reordering an array keeps every Instance and moves the
   *values* between them (a reversed list of 500 items creates no Instance). Inserting in the middle
   shifts the values after it by one position.
 * **Dictionary:** items are kept by key, so removing or adding a key touches only that item.
+  Tables with gaps in their numeric keys or with a mix of key types are treated as dictionaries.
   **A dictionary has no guaranteed order** (Luau does not define the order of `pairs`). If the order
   matters, pass an array. Items from a dictionary get no automatic `LayoutOrder`.
 * If the value changes from an array to a dictionary (or back), the list starts over.

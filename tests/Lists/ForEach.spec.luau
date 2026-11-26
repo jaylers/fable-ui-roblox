@@ -219,6 +219,29 @@ describe("scope:ForEach with a dictionary", function()
 		scope:destroy()
 	end)
 
+	it("visits every key in mixed and sparse dictionaries", function()
+		local scope = Fable.scoped()
+		local items = scope:Value({ [1] = "one", [3] = "three", other = "named" } :: any)
+		local container = scope:New "Frame" {
+			[Fable.Children] = scope:ForEach(items, function(_use, inner, key, value)
+				return inner:New "TextLabel" { Name = tostring(key), Text = value }
+			end),
+		}
+		local first = container:FindFirstChild("1")
+		expect(first == nil).toBe(false)
+		expect(#container:GetChildren()).toBe(3)
+		expect(order(first :: Instance)).toBe(0)
+		expect(container:FindFirstChild("other") == nil).toBe(false)
+
+		items:set({ [1] = "updated", [3] = "three" })
+		Fable.flush()
+		expect(container:FindFirstChild("1")).toBe(first)
+		expect((first :: TextLabel).Text).toBe("updated")
+		expect(container:FindFirstChild("3") == nil).toBe(false)
+		expect(#container:GetChildren()).toBe(2)
+		scope:destroy()
+	end)
+
 	it("gives the items no automatic LayoutOrder", function()
 		local scope = Fable.scoped()
 		local items = scope:Value({ a = 1, b = 2 })

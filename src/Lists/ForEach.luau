@@ -145,6 +145,18 @@ local function clear(list: List)
 	list.mode = nil
 end
 
+-- A positive array length alone also matches dictionaries with a key at index 1.
+local function isDenseArray(data: { [any]: any }, length: number): boolean
+	local count = 0
+	for key in next, data do
+		if type(key) ~= "number" or key < 1 or key > length or key % 1 ~= 0 then
+			return false
+		end
+		count += 1
+	end
+	return count == length
+end
+
 --[=[
 	Makes the items match `data`.
 ]=]
@@ -161,9 +173,9 @@ local function sync(list: List, data: any)
 		)
 	end
 
-	local isArray = #data > 0
+	local length = rawlen(data)
 	if next(data) ~= nil then
-		local wanted = if isArray then "array" else "dict"
+		local wanted = if length > 0 and isDenseArray(data, length) then "array" else "dict"
 		if list.mode ~= nil and list.mode ~= wanted then
 			clear(list) -- the shape of the data changed completely: start over
 		end
@@ -174,7 +186,7 @@ local function sync(list: List, data: any)
 
 	if list.mode == "array" then
 		local items = list.items
-		local size = #data
+		local size = length
 		local old = list.size
 		for i = 1, math.min(size, old) do
 			-- Most values are the same as before: skip the call for those.

@@ -107,6 +107,9 @@ function methods._run(self: any)
 	self._running = true
 	local callbacks = self._callbacks
 	for i = 1, #callbacks do
+		if self._dead then
+			break
+		end
 		local record = callbacks[i]
 		if record.active then
 			local ok, err = pcall(record.fn, newValue, oldValue)

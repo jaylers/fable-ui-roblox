@@ -32,9 +32,14 @@ local Dependency = {
 	CLEAN = CLEAN,
 	CHECK = CHECK,
 	DIRTY = DIRTY,
-	-- > 0 while a Computed callback is running (used to forbid `set` inside it).
+	-- Depth of the active evaluation. Restored even if a callback fails or yields.
 	depth = 0,
 }
+
+local evaluationThread: thread? = nil
+local activeNode: any = nil
+local idleThread: thread? = nil
+local EVALUATION_COMPLETE = table.freeze({})
 
 local stats = Debug.stats
 
@@ -170,27 +175,39 @@ local function materialize(node: any)
 	node._matching = false
 end
 
-local function recompute(node: any)
-	node._computing = true
-	node._newCount = 0
-	-- Fast path: while the callback reads the same sources in the same order as last time
-	-- there is nothing to diff, so no bookkeeping tables are touched.
-	node._matching = true
-	-- A callback that declares a second parameter gets its own scope for this run. Whatever
-	-- it creates there is destroyed when the next successful run replaces it (or when the
-	-- Computed is destroyed), so recomputing never leaks.
-	local fresh = nil
-	if node._wantsScope then
-		fresh = node._owner:_inner(false)
+local function trackSource(node: any, target: any): any
+	if node._matching then
+		local index = node._newCount + 1
+		if node._sources[index] == target then
+			node._newCount = index
+			node._versions[index] = target._version
+			return target._value
+		end
+		materialize(node)
 	end
-	-- Restore the depth we started from instead of undoing "+1": when a chain is so deep that the stack
-	-- overflows, the error can come from the call to pcall itself, past the line that would undo the
-	-- increment of the level that failed. Resetting to the saved value at every level repairs that.
-	local startDepth = Dependency.depth
-	Dependency.depth = startDepth + 1
-	local ok, result = pcall(node._fn, node._use, fresh)
-	Dependency.depth = startDepth
+	local seen = node._seen
+	if not seen[target] then
+		seen[target] = true
+		local count = node._newCount + 1
+		node._newCount = count
+		node._newSources[count] = target
+		node._newVersions[count] = target._version
+	end
+	return target._value
+end
+
+local function finishEvaluation(node: any, ok: boolean, result: any)
+	local fresh = node._evaluationScope
+	node._evaluationScope = nil
+	node._evaluationParent = nil
 	node._computing = false
+
+	if node._dead then
+		if fresh ~= nil then
+			fresh:destroy()
+		end
+		return
+	end
 
 	if fresh ~= nil then
 		if ok then
@@ -221,9 +238,6 @@ local function recompute(node: any)
 			node._hasValue = true
 		end
 	else
-		Debug.warn(
-			`A Computed ({Debug.describe(node._fn)}) errored and kept its previous value: {result}`
-		)
 		if node._matching then
 			materialize(node)
 		end
@@ -238,10 +252,97 @@ local function recompute(node: any)
 	node._state = CLEAN
 end
 
+local function warnFailure(callback: (...any) -> ...any, message: any)
+	Debug.warn(
+		`A Computed ({Debug.describe(callback)}) errored and kept its previous value: {message}`
+	)
+end
+
+local function evaluate(node: any)
+	node._computing = true
+	node._newCount = 0
+	-- While the callback reads the same sources in the same order, no diff is needed.
+	node._matching = true
+	local fresh = if node._wantsScope then node._owner:_inner(false) else nil
+	local parent = activeNode
+	node._evaluationScope = fresh
+	node._evaluationParent = parent
+	activeNode = node
+
+	-- Restore the saved depth even if a deeper call ran out of stack before its pcall started.
+	local startDepth = Dependency.depth
+	Dependency.depth = startDepth + 1
+	local callback = node._fn
+	local ok, result = pcall(callback, node._use, fresh)
+	Dependency.depth = startDepth
+	activeNode = parent
+	node._readingSource = nil
+	finishEvaluation(node, ok, result)
+	if not ok then
+		warnFailure(callback, result)
+	end
+end
+
+local function evaluateOnDemand(node: any)
+	while true do
+		evaluate(node)
+		node = nil -- Release the previous Computed while this coroutine is idle.
+		node = coroutine.yield(EVALUATION_COMPLETE)
+	end
+end
+
+local function evaluateSynchronously(node: any)
+	-- A reusable coroutine lets us reject a yield before it suspends the caller.
+	-- Nested Computeds share its stack, so deep dependency chains retain their normal limit.
+	local previousThread, previousNode, previousDepth =
+		evaluationThread, activeNode, Dependency.depth
+	local thread = idleThread or coroutine.create(evaluateOnDemand)
+	idleThread = nil
+	evaluationThread, activeNode, Dependency.depth = thread, nil, 0
+	local ok, result = coroutine.resume(thread, node)
+	local pending = activeNode
+	evaluationThread, activeNode, Dependency.depth = previousThread, previousNode, previousDepth
+
+	if not ok then
+		error(result, 0)
+	end
+	if result == EVALUATION_COMPLETE then
+		idleThread = thread
+		return
+	end
+
+	-- Cancel a possible scheduled wake-up (for example task.wait), then discard the unfinished runs.
+	if not pcall(task.cancel, thread) then
+		coroutine.close(thread)
+	end
+	local callback = if pending ~= nil then pending._fn else nil
+	while pending ~= nil do
+		local parent = pending._evaluationParent
+		if pending._computing then
+			local source = pending._readingSource
+			pending._readingSource = nil
+			if source ~= nil and not pending._dead then
+				-- The read was interrupted by a nested yield. Keep the link for the next update.
+				trackSource(pending, source)
+			end
+			finishEvaluation(pending, false, nil)
+		else
+			-- A dependency check was interrupted before its callback ran. The cached value
+			-- survives, and the next source change can mark this node again.
+			pending._evaluationParent = nil
+			pending._state = CLEAN
+		end
+		pending = parent
+	end
+	if callback ~= nil then
+		warnFailure(callback, "Computed callbacks must run synchronously and cannot yield.")
+	end
+end
+
 --[=[
 	Brings `node` (a Computed) up to date.
 ]=]
-function update(node: any)
+function update(node: any, inEvaluation: boolean)
 	local state = node._state
 	if state == CLEAN then
 		return
@@ -254,26 +355,42 @@ function update(node: any)
 		return
 	end
 	if state == CHECK then
+		local parent = if inEvaluation then activeNode else nil
+		if parent ~= nil then
+			node._evaluationParent = parent
+			activeNode = node
+		end
 		local sources, versions = node._sources, node._versions
 		local changed = false
 		for i = 1, node._count do
 			local source = sources[i]
 			if source._state ~= CLEAN then
-				update(source)
+				update(source, inEvaluation)
 			end
 			if source._version ~= versions[i] then
 				changed = true
 				break
 			end
 		end
+		if parent ~= nil then
+			activeNode = parent
+			node._evaluationParent = nil
+		end
 		if not changed then
 			node._state = CLEAN
 			return
 		end
 	end
-	recompute(node)
+	if inEvaluation then
+		evaluate(node)
+	else
+		evaluateSynchronously(node)
+	end
 end
-Dependency.update = update
+
+function Dependency.update(node: any)
+	update(node, evaluationThread ~= nil and coroutine.running() == evaluationThread)
+end
 
 --[=[
 	Creates the `use` function for a Computed. Created once per Computed.
@@ -285,26 +402,11 @@ function Dependency.newUse(node: any): (target: any) -> any
 				Debug.warnDead(target, target.kind, "use")
 			end
 			if target._state ~= CLEAN then
-				update(target)
+				node._readingSource = target
+				update(target, node._computing)
+				node._readingSource = nil
 			end
-			if node._matching then
-				local index = node._newCount + 1
-				if node._sources[index] == target then
-					node._newCount = index
-					node._versions[index] = target._version
-					return target._value
-				end
-				materialize(node)
-			end
-			local seen = node._seen
-			if not seen[target] then
-				seen[target] = true
-				local count = node._newCount + 1
-				node._newCount = count
-				node._newSources[count] = target
-				node._newVersions[count] = target._version
-			end
-			return target._value
+			return trackSource(node, target)
 		end
 		return target
 	end
@@ -316,7 +418,7 @@ end
 function Dependency.peek(target: any): any
 	if type(target) == "table" and target._isState then
 		if target._state ~= CLEAN then
-			update(target)
+			Dependency.update(target)
 		end
 		return target._value
 	end

@@ -24,9 +24,17 @@ local Dependency = require(script.Parent.Parent.Core.Dependency)
 
 local Children = {
 	key = { kind = "Children" },
-	-- Set by Hydrate: called with (child, parent) when a static child is put into an Instance.
-	linkOwner = nil :: ((child: Instance, parent: Instance) -> ())?,
+	-- Set by Hydrate: updates ownership bookkeeping after a change to Parent.
+	updateOwnerParent = nil :: ((child: Instance) -> ())?,
 }
+
+local function setParent(child: Instance, parent: Instance?)
+	child.Parent = parent
+	local updateOwnerParent = Children.updateOwnerParent
+	if updateOwnerParent ~= nil then
+		updateOwnerParent(child)
+	end
+end
 
 -- Instances whose LayoutOrder the user set themselves (recorded by New/Hydrate), so the automatic
 -- order never touches them. Weak, so it does not keep Instances alive.
@@ -184,12 +192,12 @@ local function reconcile(binding: any, value: any)
 			assignOrder(child, order :: number)
 		end
 		if child.Parent ~= parent then
-			child.Parent = parent
+			setParent(child, parent)
 		end
 	end
 	for child in previous do
 		if not nextSet[child] and child.Parent == parent then
-			child.Parent = nil
+			setParent(child, nil)
 		end
 	end
 	binding._b = nextSet
@@ -235,11 +243,7 @@ local function attach(
 		if position then
 			assignOrder(value, if strided then slotOrder(position, 0) else position)
 		end
-		value.Parent = parent
-		local link = Children.linkOwner
-		if link ~= nil then
-			link(value, parent)
-		end
+		setParent(value, parent)
 		return nextPosition
 	end
 	if type(value) ~= "table" then

@@ -275,6 +275,92 @@ describe("Computed", function()
 		scope:destroy()
 	end)
 
+	it("rejects a yielding nested callback and recovers on the next update", function()
+		local scope = Fable.scoped()
+		local source = scope:Value(1)
+		local computed = scope:Computed(function(use): number
+			local value = use(source)
+			if value == 2 then
+				coroutine.yield()
+			end
+			return value
+		end)
+		local dependent = scope:Computed(function(use)
+			return use(computed) * 10
+		end)
+		expect(dependent:get()).toBe(10)
+		source:set(2)
+		local update = coroutine.create(function()
+			return dependent:get()
+		end)
+		local ok, result = coroutine.resume(update)
+		expect(ok).toBe(true)
+		expect(coroutine.status(update)).toBe("dead")
+		expect(result).toBe(10)
+		expect(warned("Computed callbacks must run synchronously and cannot yield")).toBe(true)
+		source:set(3)
+		expect(dependent:get()).toBe(30)
+		scope:destroy()
+	end)
+
+	it("cancels a scheduled wake-up and cleans up the scope of an unfinished run", function()
+		local scope = Fable.scoped()
+		local shouldWait = scope:Value(true)
+		local continued = false
+		local liveBeforeRead = Debug.stats.live
+		local computed = scope:Computed(function(use, inner): number
+			inner:Value(0)
+			if use(shouldWait) then
+				task.wait()
+				continued = true
+			end
+			return 7
+		end)
+		local dependent = scope:Computed(function(use)
+			return use(computed)
+		end)
+		local update = coroutine.create(function()
+			return dependent:get()
+		end)
+		local ok, result = coroutine.resume(update)
+		expect(ok).toBe(true)
+		expect(coroutine.status(update)).toBe("dead")
+		expect(result).toBe(nil)
+		expect(Debug.stats.live).toBe(liveBeforeRead + 2)
+		task.wait()
+		expect(continued).toBe(false)
+		shouldWait:set(false)
+		expect(dependent:get()).toBe(7)
+		scope:destroy()
+	end)
+
+	it("can invalidate a dependency chain after a nested yield interrupts its check", function()
+		local scope = Fable.scoped()
+		local source = scope:Value(1)
+		local enabled = scope:Value(false)
+		local upstream = scope:Computed(function(use): number
+			local value = use(source)
+			if value == 2 then
+				coroutine.yield()
+			end
+			return value
+		end)
+		local middle = scope:Computed(function(use)
+			return use(upstream)
+		end)
+		local dependent = scope:Computed(function(use)
+			return if use(enabled) then use(middle) else 0
+		end)
+		expect(middle:get()).toBe(1)
+		expect(dependent:get()).toBe(0)
+		source:set(2)
+		enabled:set(true)
+		expect(dependent:get()).toBe(0)
+		source:set(3)
+		expect(dependent:get()).toBe(3)
+		scope:destroy()
+	end)
+
 	it("has a nil value if the very first run errors", function()
 		local scope = Fable.scoped()
 		local computed = scope:Computed(function(_use): number

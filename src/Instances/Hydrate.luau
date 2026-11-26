@@ -26,28 +26,37 @@ local ownerMetatable = { __index = ownerMethods }
 -- Children can tell an owner which owned Instances were put into its Instance (`kids` below).
 local owners: { [Instance]: any } = setmetatable({}, { __mode = "k" }) :: any
 
+local function unlinkOwner(owner: any)
+	local kids = owner.inKids
+	if kids ~= nil then
+		owner.inKids = nil
+		kids[owner] = nil
+	end
+end
+
+local function releaseChildren(owner: any, parent: Instance?)
+	local kids = owner.kids
+	if kids == nil then
+		return
+	end
+	owner.kids = nil
+	for kid in kids do
+		kid.inKids = nil
+		local child = kid.instance
+		-- Parent can also change outside Fable. Only destroy children still under this owner.
+		if parent ~= nil and child ~= nil and child.Parent == parent then
+			kid:destroy()
+		end
+	end
+end
+
 function ownerMethods.destroy(self: any)
 	local instance = self.instance
 	if instance then
 		self.instance = nil
-		-- Leave the parent's list of kids: a long-lived parent (a list container) must not keep the owner
-		-- objects of every child that was ever removed from it.
-		local parentKids = self.inKids
-		if parentKids ~= nil then
-			self.inKids = nil
-			parentKids[self] = nil
-		end
-		-- Destroy the owned Instances that were put into this one first (bottom-up). Destroying the parent
-		-- first would destroy them too, and then the second `Destroy()` call on each of them, which this
-		-- scope still makes, costs almost a microsecond for nothing.
-		local kids = self.kids
-		if kids ~= nil then
-			self.kids = nil
-			for kid in kids do
-				kid.inKids = nil -- (this list is being emptied, no need to edit it)
-				kid:destroy()
-			end
-		end
+		unlinkOwner(self)
+		-- Bottom-up cleanup avoids repeated engine Destroy calls for the same Instance.
+		releaseChildren(self, instance)
 		instance:Destroy()
 	end
 end
@@ -92,11 +101,15 @@ function refMethods.destroy(self: any)
 	self.instance = nil
 end
 
--- Called by Children when it puts an Instance into another one: the parent's owner remembers the child's.
-Children.linkOwner = function(child: Instance, parent: Instance)
+local function updateOwnerParent(child: Instance)
 	local childOwner = owners[child]
-	local parentOwner = owners[parent]
-	if childOwner ~= nil and parentOwner ~= nil then
+	if childOwner == nil or childOwner.instance == nil then
+		return
+	end
+	local parent = child.Parent
+	local parentOwner = if parent ~= nil then owners[parent] else nil
+	unlinkOwner(childOwner)
+	if parentOwner ~= nil and parentOwner.instance ~= nil then
 		local kids = parentOwner.kids
 		if kids == nil then
 			kids = {}
@@ -106,6 +119,7 @@ Children.linkOwner = function(child: Instance, parent: Instance)
 		childOwner.inKids = kids
 	end
 end
+Children.updateOwnerParent = updateOwnerParent
 
 local function trackConnection(inner: any, connection: any)
 	Debug.stats.connections += 1
@@ -149,6 +163,9 @@ local function setMember(instance: any, name: string, value: any)
 		value = MAX_TEXT_SIZE
 	end
 	instance[name] = value
+	if name == "Parent" then
+		updateOwnerParent(instance)
+	end
 end
 
 --[=[
@@ -318,6 +335,13 @@ end
 	its scope; otherwise only the bindings and connections are cleaned up.
 ]=]
 function Hydrate.apply(scope: any, instance: Instance, props: any, owned: boolean): Instance
+	if rawget(scope, "_destroying") then
+		Debug.warnDead(scope, "Scope", if owned then "New" else "Hydrate")
+		if owned then
+			instance:Destroy()
+		end
+		return instance
+	end
 	if type(props) ~= "table" then
 		error('[Fable] Expected a property table: scope:New "Frame" { ... }', 3)
 	end
@@ -342,11 +366,8 @@ function Hydrate.apply(scope: any, instance: Instance, props: any, owned: boolea
 			instance.Destroying:Connect(function()
 				if owner then
 					owner.instance = nil
-					local parentKids = owner.inKids
-					if parentKids ~= nil then
-						owner.inKids = nil
-						parentKids[owner] = nil
-					end
+					unlinkOwner(owner)
+					releaseChildren(owner, nil)
 				end
 				inner:destroy()
 			end)

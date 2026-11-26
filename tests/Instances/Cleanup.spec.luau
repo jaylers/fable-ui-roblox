@@ -143,6 +143,78 @@ describe("Instance cleanup and leaks", function()
 		end
 	)
 
+	it("moves a static child between independently scoped containers", function()
+		local Hydrate = require(ReplicatedStorage.Fable.Instances.Hydrate)
+		local childScope, firstScope, secondScope = Fable.scoped(), Fable.scoped(), Fable.scoped()
+		local child = childScope:New "TextLabel" {}
+		local first = firstScope:New "Frame" { [Fable.Children] = child }
+		local second = secondScope:New "Frame" { [Fable.Children] = child }
+		expect(Hydrate._kidCount(first)).toBe(0)
+		expect(Hydrate._kidCount(second)).toBe(1)
+		firstScope:destroy()
+		helpers.settle()
+		expect(child.Parent).toBe(second)
+		secondScope:destroy()
+		helpers.settle()
+		expect(child.Parent).toBe(nil)
+		childScope:destroy()
+	end)
+
+	it("keeps a child alive when its Parent changes outside Fable", function()
+		local childScope, parentScope = Fable.scoped(), Fable.scoped()
+		local text = childScope:Value("before")
+		local child = childScope:New "TextLabel" { Text = text }
+		parentScope:New "Frame" { [Fable.Children] = child }
+		local destination = Instance.new("Frame")
+		child.Parent = destination
+		parentScope:destroy()
+		helpers.settle()
+		text:set("after")
+		Fable.flush()
+		expect(child.Parent).toBe(destination)
+		expect((child :: TextLabel).Text).toBe("after")
+		childScope:destroy()
+		destination:Destroy()
+	end)
+
+	it("forgets a reactive child after it is unparented", function()
+		local Hydrate = require(ReplicatedStorage.Fable.Instances.Hydrate)
+		local childScope, parentScope = Fable.scoped(), Fable.scoped()
+		local child = childScope:New "Frame" {}
+		local selected = parentScope:Value(child :: Instance?)
+		local parent = parentScope:New "Frame" { [Fable.Children] = selected }
+		expect(Hydrate._kidCount(parent)).toBe(1)
+		selected:set(nil)
+		Fable.flush()
+		expect(Hydrate._kidCount(parent)).toBe(0)
+		parentScope:destroy()
+		helpers.settle()
+		local destination = Instance.new("Frame")
+		child.Parent = destination
+		expect(child.Parent).toBe(destination)
+		childScope:destroy()
+		destination:Destroy()
+	end)
+
+	it("tracks changes made by a reactive Parent property", function()
+		local Hydrate = require(ReplicatedStorage.Fable.Instances.Hydrate)
+		local childScope, firstScope, secondScope = Fable.scoped(), Fable.scoped(), Fable.scoped()
+		local first = firstScope:New "Frame" {}
+		local second = secondScope:New "Frame" {}
+		local parent = childScope:Value(first)
+		local child = childScope:New "Frame" { Parent = parent }
+		expect(Hydrate._kidCount(first)).toBe(1)
+		parent:set(second)
+		Fable.flush()
+		expect(Hydrate._kidCount(first)).toBe(0)
+		expect(Hydrate._kidCount(second)).toBe(1)
+		firstScope:destroy()
+		helpers.settle()
+		expect(child.Parent).toBe(second)
+		childScope:destroy()
+		secondScope:destroy()
+	end)
+
 	it("does not keep a record of every child that was ever removed from a list", function()
 		local Hydrate = require(ReplicatedStorage.Fable.Instances.Hydrate)
 		local scope = Fable.scoped()
